@@ -1,0 +1,419 @@
+'use strict';
+{
+const AR = n => String(n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));   // interface numbers are shown as 1 2 3
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'khatma30-v1';
+/* progress is kept per mushaf page (state.b[juz] = "0110…"), so it survives a change of plan length */
+let state = {b:{}, start:'', theme:'', qs:1, plan:30};
+try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+const PLANS = {15:'جزءان كل يوم', 30:'جزء كل يوم', 60:'نصف جزء كل يوم', 90:'ثلث جزء كل يوم', 120:'ربع جزء كل يوم'};
+const PARTS = {2:['النصف الأول','النصف الثاني'], 3:['الثلث الأول','الثلث الثاني','الثلث الأخير'], 4:['الربع الأول','الربع الثاني','الربع الثالث','الربع الأخير']};
+const LR = s => '⁦' + s + '⁩';        // keeps a range like 121–125 in reading order inside Arabic text
+const PRAY = ['الفجر','الظهر','العصر','المغرب','العشاء'];
+const AZ = {sabah:{t:'أذكار الصباح', w:'بعد الفجر'}, masaa:{t:'أذكار المساء', w:'بعد العصر'}, nawm:{t:'أذكار النوم', w:'قبل النوم'}};
+const AZK = [['sabah',0],['masaa',2],['nawm',4]];
+const ICON = {
+  sabah:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.300M12 19.200v2.300M2.500 12h2.300M19.200 12h2.300M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M5.300 18.700l1.600-1.600M17.100 6.900l1.600-1.600"/></svg>',
+  masaa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.500 16a5.500 5.500 0 0 1 11 0M2.500 16h19M5.500 20h13M12 5v2.500M4.800 9.300l1.700 1.700M19.200 9.300L17.500 11"/></svg>',
+  nawm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/></svg>'};
+const app = document.getElementById('app'), back = document.getElementById('back'), titleEl = document.getElementById('title');
+let DAYS = null, PLAN = null; const cache = {}, azCache = {}, loadedFonts = new Set(), scrollMem = {};
+let pendingScroll = null, curHash = location.hash, prevHash = '', watcher = null;
+
+function applyPrefs() {
+  if (state.theme) document.documentElement.dataset.theme = state.theme; else delete document.documentElement.dataset.theme;
+  document.documentElement.style.setProperty('--qs', state.qs || 1);
+}
+applyPrefs();
+
+/* ---------- plan ---------- */
+const N = () => PLANS[state.plan] ? +state.plan : 30;
+const J = j => DAYS[j - 1];
+function split(n, parts) {                       // n pages into `parts` near-equal runs, longer runs first
+  const base = Math.floor(n / parts), extra = n % parts, out = []; let i = 0;
+  for (let k = 0; k < parts; k++) { const c = base + (k < extra ? 1 : 0); out.push([i, i + c]); i += c; }
+  return out;
+}
+function buildPlan(n) {
+  const days = [];
+  if (n >= 30) {
+    const m = n / 30;
+    for (let j = 1; j <= 30; j++) { const p = split(J(j).np, 5 * m);
+      for (let s = 0; s < m; s++) days.push({juz:[j], part:s, of:m, r:p.slice(s * 5, s * 5 + 5).map(([a, b]) => [{j, a, b}])}); }
+  } else {
+    const g = 30 / n;
+    for (let d = 0; d < n; d++) { const juz = [], all = [];
+      for (let x = 0; x < g; x++) { const j = d * g + x + 1; juz.push(j); split(J(j).np, 5).forEach(([a, b]) => all.push({j, a, b})); }
+      const r = [];
+      for (let k = 0; k < 5; k++) { const segs = [];
+        for (const s of all.slice(k * g, (k + 1) * g)) { const l = segs[segs.length - 1]; if (l && l.j === s.j && l.b === s.a) l.b = s.b; else segs.push({...s}); }
+        r.push(segs); }
+      days.push({juz, part:0, of:1, r}); }
+  }
+  return days;
+}
+const bit = (j, i) => (state.b[j] || '')[i] === '1';
+function setSegs(segs, v) {
+  for (const s of segs) { const a = (state.b[s.j] || '').padEnd(J(s.j).np, '0').split('');
+    for (let i = s.a; i < s.b; i++) a[i] = v ? '1' : '0'; state.b[s.j] = a.join(''); }
+  save();
+}
+const segDone = s => { for (let i = s.a; i < s.b; i++) if (!bit(s.j, i)) return false; return true; };
+const R = (d, k) => PLAN[d - 1].r[k];
+const isDone = (d, k) => R(d, k).every(segDone);
+const dayCount = d => [0,1,2,3,4].filter(k => isDone(d, k)).length;
+const juzPages = j => { let c = 0; for (let i = 0; i < J(j).np; i++) if (bit(j, i)) c++; return c; };
+const rPages = r => r.reduce((t, s) => t + s.b - s.a, 0);
+function label(r) {
+  const f = r[0], l = r[r.length - 1], p1 = J(f.j).first + f.a, p2 = J(l.j).first + l.b - 1;
+  return {from: AR(J(f.j).r[f.a][0]), to: AR(J(l.j).r[l.b - 1][1]), pg: p1 === p2 ? AR(p1) : LR(p1 + '–' + p2), n: rPages(r)};
+}
+const dayRange = d => label(R(d, 0)).from + ' ← ' + label(R(d, 4)).to;
+function dayTitle(d) {
+  const p = PLAN[d - 1];
+  if (p.juz.length > 1) return 'الجزءان ' + AR(p.juz[0]) + ' و' + AR(p.juz[1]);
+  return 'الجزء ' + AR(p.juz[0]) + (p.of > 1 ? ' · ' + PARTS[p.of][p.part] : '');
+}
+const endsJuz = d => { const p = PLAN[d - 1]; return p.part === p.of - 1; };
+const minutes = n => { const lo = Math.ceil(n * 1.4), hi = n * 2; return lo === hi ? AR(lo) : LR(lo + '–' + hi); };
+const pagesWord = n => n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n <= 10 ? AR(n) + ' صفحات' : AR(n) + ' صفحة';
+function perReading() {
+  let lo = 99, hi = 0; for (const d of PLAN) for (const r of d.r) { const n = rPages(r); lo = Math.min(lo, n); hi = Math.max(hi, n); }
+  return lo === hi ? pagesWord(lo) : LR(lo + '–' + hi) + (hi <= 10 ? ' صفحات' : ' صفحة');
+}
+function migrate() {                              // older saves ticked readings of the 30-day plan: {done:{"day-reading":time}}
+  if (!state.done) return;
+  for (const key of Object.keys(state.done)) { const [d, k] = key.split('-').map(Number);
+    if (d >= 1 && d <= 30 && k >= 0 && k < 5) { const [a, b] = split(J(d).np, 5)[k]; setSegs([{j:d, a, b}], 1); } }
+  delete state.done; save();
+}
+async function getDays() {
+  if (!DAYS) { DAYS = await (await fetch('data/days.json')).json(); if (!state.b || typeof state.b !== 'object') state.b = {}; migrate(); }
+  if (!PLAN || PLAN.length !== N()) PLAN = buildPlan(N());
+}
+function todayNum() {
+  if (!state.start) return 0;
+  const [y, m, d] = state.start.split('-').map(Number);
+  const s = new Date(y, m - 1, d), t = new Date(); t.setHours(0,0,0,0);
+  const n = Math.round((t - s) / 864e5) + 1;
+  return n >= 1 && n <= N() ? n : 0;
+}
+function nextReading() {
+  for (let d = 1; d <= N(); d++) for (let k = 0; k < 5; k++) if (!isDone(d, k)) return [d, k];
+  return null;
+}
+function setTitle(main, sub) { titleEl.innerHTML = esc(main) + '<small>' + esc(sub) + '</small>'; document.title = main; }
+function frame(tab, showBack, bg) {
+  back.hidden = !showBack;
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  document.body.style.background = bg || '';
+  if (watcher) { watcher.disconnect(); watcher = null; }
+}
+const failed = () => { app.innerHTML = '<div class="load">تعذّر التحميل. تأكد/ي من الاتصال ثم <a href="" onclick="location.reload();return false">أعد/أعيدي المحاولة</a>.</div>'; };
+const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+const azNow = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'sabah' : h >= 15 && h < 20 ? 'masaa' : (h >= 20 || h < 4) ? 'nawm' : ''; };
+
+/* the progress flower (modelled and rendered in Blender): 30 petals, one per juz.
+   The jade picture is the flower not read yet; the gold picture lies on top and shows through a per-petal mask. */
+function shamsa(pct, todayJuz) {
+  const stops = [];
+  for (let j = 1; j <= 30; j++) { const f = juzPages(j) / J(j).np; stops.push(`rgba(0,0,0,${f.toFixed(3)}) ${(j - 1) * 12}deg ${j * 12}deg`); }
+  const mask = `conic-gradient(from -6deg, ${stops.join(',')})`;
+  const marks = todayJuz.map(j => `<i class="mark" style="transform:rotate(${(j - 1) * 12}deg)"></i>`).join('');
+  return `<div class="flower" role="img" aria-label="أُنجز ${pct} بالمئة من الختمة">
+    <img src="flower-jade.webp" alt="" width="760" height="760">
+    <img class="gold" src="flower-gold.webp" alt="" width="760" height="760" style="-webkit-mask-image:${mask};mask-image:${mask}">
+    ${marks}<div class="pct"><b>${pct}<small>%</small></b><span>من الختمة</span></div></div>`;
+}
+
+/* ---------- home ---------- */
+async function showHome() {
+  frame('home', false);
+  try { await getDays(); } catch (e) { failed(); return; }
+  const n = N();
+  setTitle('ختمة ' + AR(n) + ' يوم', PLANS[n] + ' · خمسة أوراد بعد الصلوات');
+  let pages = 0, all = 0, juzDone = 0, readings = 0;
+  for (let j = 1; j <= 30; j++) { const c = juzPages(j); pages += c; all += J(j).np; if (c === J(j).np) juzDone++; }
+  for (let d = 1; d <= n; d++) readings += dayCount(d);
+  const pct = pages === all ? 100 : Math.min(99, Math.round(pages / all * 100));
+  const nx = nextReading(), today = todayNum();
+  const focus = today || (nx ? nx[0] : n);
+  const line = !nx ? 'مبارك! ختمتم القرآن الكريم — تقبّل الله منكم'
+    : today ? `اليوم <b>${AR(today)}</b> من ${AR(n)} · ${dayTitle(today)}`
+    : 'حدّد/ي تاريخ البداية من الإعدادات ليُعرف «اليوم» تلقائيًا';
+  const cont = nx
+    ? `<a class="btn gold" href="#day-${nx[0]}" data-go="${nx[1]}">أكمل القراءة · اليوم ${AR(nx[0])} · ورد ${PRAY[nx[1]]}</a>`
+    : `<a class="btn gold" href="#day-1">افتح/ي المصحف</a>`;
+  const five = PRAY.map((p, k) => `<a href="#day-${focus}" data-go="${k}" class="${isDone(focus,k)?'on':''}${nx && nx[0]===focus && nx[1]===k?' next':''}" aria-label="ورد ${p}${isDone(focus,k)?'، تم':''}"><i>✓</i>${p}</a>`).join('');
+  const now = azNow();
+  const az = AZK.map(([k]) => `<a class="az ${k}" href="#azkar-${k}">${k===now?'<span class="now">وقتها الآن</span>':''}${ICON[k]}<b>${AZ[k].t.replace('أذكار ','')}</b><span>${AZ[k].w}</span></a>`).join('');
+  let tiles = '';
+  for (let d = 1; d <= n; d++) {
+    const c = dayCount(d), dots = [0,1,2,3,4].map(k => `<i class="${isDone(d,k)?'on':''}"></i>`).join('');
+    tiles += `<a class="tile${c===5?' full':''}${d===today?' today':''}" href="#day-${d}" aria-label="اليوم ${AR(d)}، ${dayTitle(d)}، ${AR(c)} من 5">
+      <span class="n">${AR(d)}</span><span class="dots">${dots}</span></a>`;
+  }
+  app.innerHTML = `
+  <section class="hero">
+    ${shamsa(pct, PLAN[(today || focus) - 1].juz)}
+    <p class="line">${line}</p>
+    <div class="stats">
+      <div class="stat"><b>${AR(readings)}<small> / ${AR(n * 5)}</small></b><span>وردًا</span></div>
+      <div class="stat"><b>${AR(juzDone)}<small> / 30</small></b><span>جزءًا</span></div>
+    </div>
+    ${cont}
+  </section>
+  <div class="sec"><h2>أوراد اليوم</h2><a href="#day-${focus}">فتح اليوم ←</a></div>
+  <div class="card today">
+    <div class="hd"><b>اليوم ${AR(focus)} · ${dayTitle(focus)}</b><span>${esc(dayRange(focus))}</span></div>
+    <div class="five">${five}</div>
+  </div>
+  <div class="sec"><h2>الأذكار</h2><span>بعدّاد ومصادر</span></div>
+  <div class="az3">${az}</div>
+  <div class="sec"><h2>${n === 30 ? 'الأجزاء الثلاثون' : 'أيام الختمة'}</h2><a href="#settings">${AR(n)} يومًا · تغيير</a></div>
+  <div class="grid">${tiles}</div>
+  <div class="legend"><span><i></i>ورد تمّت قراءته</span><span><i class="f"></i>يوم مكتمل</span></div>`;
+  app.querySelectorAll('[data-go]').forEach(a => a.addEventListener('click', () => { pendingScroll = a.dataset.go; }));
+  window.scrollTo(0, 0);
+}
+
+/* ---------- settings ---------- */
+async function showSettings() {
+  frame('settings', false);
+  setTitle('الإعدادات', 'المدة · التاريخ · المظهر · النسخة الاحتياطية');
+  try { await getDays(); } catch (e) { failed(); return; }
+  const seg = (list, cur, attr) => list.map(([v, l]) => `<button data-${attr}="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('');
+  app.innerHTML = `
+  <div class="card panel"><h3>مدة الختمة</h3><p id="plandesc">${PLANS[N()]} · كل ورد ${perReading()}. تقدّمك محفوظ بالصفحات فلا يضيع عند تغيير المدة.</p>
+    <div class="seg" id="plan">${seg(Object.keys(PLANS).map(v => [v, AR(v)]), N(), 'plan')}</div><p style="margin:8px 0 0;text-align:center">يومًا</p></div>
+  <div class="card panel"><h3>تاريخ بداية الختمة</h3><p>ليعرف الموقع أيّ ورد عليك اليوم.</p>
+    <input type="date" id="start" aria-label="تاريخ بداية الختمة" value="${esc(state.start)}"></div>
+  <div class="card panel"><h3>المظهر</h3><p>الداكن أريح للعين في ورد العشاء.</p><div class="seg" id="th">${seg([['','تلقائي'],['light','فاتح'],['dark','داكن']], state.theme || '', 'th')}</div></div>
+  <div class="card panel"><h3>حجم خط المصحف</h3><p>يتغيّر في صفحات القراءة فقط.</p><div class="seg" id="qs">${seg([[.88,'صغير'],[1,'عادي'],[1.14,'كبير'],[1.28,'أكبر']], +(state.qs || 1), 'qs')}</div></div>
+  <div class="card panel"><h3>نقل التقدّم إلى جهاز آخر</h3><p>التقدّم محفوظ على هذا الجهاز فقط. انسخ/ي الكود والصقه/الصقيه في الجهاز الآخر.</p>
+    <div class="row"><button class="btn ghost" id="copy">نسخ الكود</button><button class="btn ghost" id="restoreBtn">استرجاع من كود</button></div>
+    <div id="box" hidden><textarea id="code" aria-label="كود التقدّم"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="apply" hidden>استرجاع التقدّم</button></div></div>
+    <p class="msg" id="msg"></p></div>
+  <div class="card panel"><h3>بداية جديدة</h3><p>يمسح كل العلامات ويُبقي المدة والتاريخ والمظهر.</p>
+    <div class="row"><button class="btn ghost" id="reset">مسح كل التقدّم</button></div>
+    <div id="confirm" hidden><p style="margin:10px 0">متأكد/ة؟ سيُمسح كل ما علّمته/علّمتيه ولا يمكن التراجع.</p>
+      <div class="row"><button class="btn danger" id="yes">نعم، امسح</button><button class="btn ghost" id="no">لا</button></div></div></div>
+  <p class="note">لفتح الموقع كتطبيق: من قائمة المتصفح اختَر/اختاري «إضافة إلى الشاشة الرئيسية».<br>
+  نص القرآن وخطّه من <a href="https://quran.com" target="_blank" rel="noopener">quran.com</a> (مصحف المدينة) · الأذكار بمصادرها من الدرر السنية.</p>`;
+  const $ = s => app.querySelector(s);
+  const pick = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset); save(); applyPrefs(); showSettings(); });
+  pick('#plan', d => { state.plan = +d.plan; PLAN = null; for (const k in scrollMem) delete scrollMem[k]; });
+  pick('#th', d => { state.theme = d.th; });
+  pick('#qs', d => { state.qs = +d.qs; });
+  $('#start').addEventListener('change', e => { state.start = e.target.value; save(); });
+  const msg = $('#msg'), box = $('#box'), code = $('#code');
+  const enc = () => btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+  $('#copy').addEventListener('click', async () => {
+    const c = enc(); msg.style.color = '';
+    try { await navigator.clipboard.writeText(c); msg.textContent = 'تم نسخ الكود ✓'; box.hidden = true; }
+    catch (e) { box.hidden = false; $('#apply').hidden = true; code.value = c; code.select(); msg.textContent = 'انسخ/ي الكود من المربع'; }
+  });
+  $('#restoreBtn').addEventListener('click', () => { box.hidden = false; code.value = ''; $('#apply').hidden = false; code.focus(); msg.textContent = ''; });
+  $('#apply').addEventListener('click', async () => {
+    try { const s = JSON.parse(decodeURIComponent(escape(atob(code.value.trim()))));
+      if (!s || (typeof s.b !== 'object' && typeof s.done !== 'object')) throw 0;
+      state = {b: (s.b && typeof s.b === 'object') ? s.b : {}, start: s.start || '', theme: s.theme || '', qs: s.qs || 1, plan: PLANS[s.plan] ? +s.plan : 30};
+      if (s.done) state.done = s.done;
+      migrate(); save(); PLAN = null; applyPrefs(); await showSettings();
+      app.querySelector('#msg').textContent = 'تم استرجاع التقدّم ✓'; }
+    catch (e) { msg.style.color = 'var(--bad)'; msg.textContent = 'الكود غير صحيح. انسخه/انسخيه كاملًا ثم حاول/ي مرة أخرى.'; }
+  });
+  $('#reset').addEventListener('click', () => { $('#confirm').hidden = false; });
+  $('#no').addEventListener('click', () => { $('#confirm').hidden = true; });
+  $('#yes').addEventListener('click', () => { state.b = {}; save(); location.hash = ''; });
+  window.scrollTo(0, 0);
+}
+
+/* ---------- azkar: the approved page images with their source links and tap counters ---------- */
+function showAzkarHome() {
+  frame('azkar', false);
+  setTitle('الأذكار', 'الصباح · المساء · النوم');
+  const now = azNow();
+  app.innerHTML = `<div class="azbig">${AZK.map(([k]) => `<a class="az ${k}" href="#azkar-${k}">${k===now?'<span class="now">وقتها الآن</span>':''}${ICON[k]}
+    <div><b>${AZ[k].t}</b><span>${AZ[k].w} · بعدّاد يبدأ من جديد كل يوم</span></div><span class="go">←</span></a>`).join('')}</div>
+  <p class="note">الأذكار من الأحاديث الصحيحة. اضغط/ي على اسم المصدر تحت أي ذكر لفتحه في الدرر السنية أو quran.com.</p>`;
+  window.scrollTo(0, 0);
+}
+async function showAzkar(key) {
+  setTitle(AZ[key].t, AZ[key].w);
+  let a;
+  try { a = azCache[key] || (azCache[key] = await (await fetch(`azkar/${key}.json`)).json()); }
+  catch (e) { frame('azkar', true); failed(); return; }
+  if (location.hash !== '#azkar-' + key) return;
+  frame('azkar', true, a.bg);
+  app.innerHTML = `<div class="azseg" style="background:${a.bg}"><div class="seg">${AZK.map(([k]) => `<a href="#azkar-${k}" class="${k===key?'on':''}">${AZ[k].t.replace('أذكار ','')}</a>`).join('')}</div></div>
+    <div class="azpages" style="--acc:${a.acc}">${a.pages.map((p, i) => `<div class="pg" style="aspect-ratio:${a.w}/${a.h}"><img alt="${esc(p.alt)}" src="azkar/${key}/${i+1}.webp" ${i ? 'loading="lazy"' : ''}>${p.o}</div>`).join('')}</div>`;
+  /* counters behave as in the approved phone edition: they start again each day */
+  const today = new Date().toDateString(); let st = {};
+  try { const s = JSON.parse(localStorage.getItem(a.key) || '{}'); if (s.d === today && s.c) st = s.c; } catch (e) {}
+  const keep = () => { try { localStorage.setItem(a.key, JSON.stringify({d: today, c: st})); } catch (e) {} };
+  const show = id => { const n = st[id] || 0, b = document.getElementById('tap_' + id); if (!b) return;
+    document.getElementById('n_' + id).textContent = n; b.classList.toggle('done', n >= +b.dataset.t); };
+  const flash = b => { b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130); };
+  app.querySelectorAll('.tap').forEach(b => { const id = b.dataset.id, t = +b.dataset.t; show(id);
+    b.addEventListener('click', () => { const n = st[id] || 0; if (n >= t) return; st[id] = n + 1; keep(); show(id); flash(b);
+      try { if (navigator.vibrate) navigator.vibrate(n + 1 >= t ? [70, 60, 140] : 14); } catch (e) {} }); });
+  app.querySelectorAll('.rst').forEach(b => b.addEventListener('click', () => { b.dataset.ids.split(',').forEach(id => { st[id] = 0; show(id); }); keep(); flash(b); }));
+  window.scrollTo(0, 0);
+}
+
+/* ---------- day ---------- */
+/* each juz's mushaf fonts come in one file: fonts/dayNN.json = {page: base64 woff2} */
+async function loadFonts(j, list, total, onProgress) {
+  if (list.every(p => loadedFonts.has(p))) { onProgress(1, 1); return; }
+  const res = await fetch(`fonts/day${String(j).padStart(2,'0')}.json`);
+  if (!res.ok) throw new Error('fonts ' + res.status);
+  let buf;
+  if (res.body && res.body.getReader) {
+    const reader = res.body.getReader(), parts = []; let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length; onProgress(Math.min(got, total), total);
+    }
+    buf = new Uint8Array(got); let o = 0;
+    for (const p of parts) { buf.set(p, o); o += p.length; }
+  } else buf = new Uint8Array(await res.arrayBuffer());
+  const ff = JSON.parse(new TextDecoder().decode(buf));
+  await Promise.all(Object.entries(ff).map(async ([p, b64]) => {
+    p = +p; if (loadedFonts.has(p)) return;
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const f = new FontFace('p' + p, bytes.buffer, {display: 'block'});
+    await f.load(); document.fonts.add(f); loadedFonts.add(p);
+  }));
+  onProgress(total, total);
+}
+const g = x => `<span class="${x[2] ? 'e' : 'w'}" style="font-family:p${x[0]}">${esc(x[1])}</span>`;
+function verse(gl) {
+  const sp = gl.map(g);
+  if (sp.length >= 2) sp.splice(-2, 2, `<span class="nw">${sp[sp.length - 2]}&nbsp;${sp[sp.length - 1]}</span>`);
+  return sp.join(' ');
+}
+function blockHTML(b, bas) {
+  let out = `<div class="band" style="background:${b.p % 2 ? 'var(--paperA)' : 'var(--paperB)'}">`, txt = [];
+  const flush = () => { if (txt.length) { out += `<div class="q">${txt.join(' ')}</div>`; txt = []; } };
+  for (const it of b.x) {
+    if (it[0] === 'h') { flush(); out += `<div class="surah">${esc(it[1])}</div>`; }
+    else if (it[0] === 'b') out += `<div class="bas">${bas.map(g).join(' ')}</div>`;
+    else txt.push(verse(it[1]));
+  }
+  flush();
+  return out + `<div class="pn">${AR(b.p)}</div></div>`;
+}
+const azLink = (k, note) => { const z = AZK.find(x => x[1] === k); return z ? `<a class="azl" href="#azkar-${z[0]}">${esc(note)} ←</a>` : ''; };
+async function showDay(d) {
+  frame('home', true);
+  setTitle('اليوم ' + AR(d), 'تحميل…');
+  app.innerHTML = `<div class="load">تحميل صفحات اليوم ${AR(d)}…<div class="meter"><i id="lp"></i></div><span id="lt"></span></div>`;
+  window.scrollTo(0, 0);
+  const flat = {}; let bas, pd;
+  try {
+    await getDays();
+    if (d > N()) { location.hash = ''; return; }
+    pd = PLAN[d - 1];
+    const lp = document.getElementById('lp'), lt = document.getElementById('lt'), cnt = pd.juz.length;
+    for (let i = 0; i < cnt; i++) { const j = pd.juz[i];
+      const day = cache[j] || (cache[j] = await (await fetch(`data/day${String(j).padStart(2,'0')}.json`)).json());
+      await loadFonts(j, day.fonts, day.fb || 1, (n, t) => { const f = Math.round((i + n / t) / cnt * 100); if (lp) lp.style.width = f + '%'; if (lt) lt.textContent = AR(f) + '%'; });
+      flat[j] = day.s.flatMap(s => s.b); bas = day.bas;
+      if (flat[j].length !== J(j).np) throw new Error('pages');
+    }
+  } catch (e) { failed(); return; }
+  if (location.hash !== '#day-' + d) return;
+  const n = N(), L = pd.r.map(label), np = L.reduce((t, x) => t + x.n, 0), ends = endsJuz(d), lastJuz = pd.juz[pd.juz.length - 1];
+  const note = k => k === 0 ? 'أذكار الصباح بعد الورد' : k === 2 ? 'أذكار المساء بعد الورد' : k === 4 ? (ends && pd.juz.length === 1 ? 'ختام الجزء ' + AR(lastJuz) : 'ختام ورد اليوم') + ' · ثم أذكار النوم' : '';
+  setTitle('اليوم ' + AR(d) + ' · ' + dayTitle(d), dayRange(d));
+  const rows = L.map((s, k) => `
+    <div class="sess">
+      <input type="checkbox" class="tk" id="t${k}" data-k="${k}" aria-label="تم ورد ${PRAY[k]}" ${isDone(d,k)?'checked':''}>
+      <div><button class="nm" data-to="${k}">${PRAY[k]}</button><div class="rg">${esc(s.from)} ← ${esc(s.to)}</div></div>
+      <div class="pp">ص ${s.pg}<br>${minutes(s.n)} د</div>
+      ${note(k) ? `<div class="nt">${azLink(k, note(k))}</div>` : ''}
+    </div>`).join('');
+  const readings = L.map((s, k) => {
+    const nextBtn = k < 4
+      ? `<button class="btn gold" data-to="${k+1}">الورد القادم: ${PRAY[k+1]} · ص ${L[k+1].pg}</button>`
+      : (d < n ? `<a class="btn gold" href="#day-${d+1}">${ends ? 'مبارك! أتممتم ' + (pd.juz.length > 1 ? 'الجزأين' : 'الجزء ' + AR(lastJuz)) : 'أتممتم ورد اليوم'} · إلى اليوم ${AR(d+1)}</a>`
+               : `<div class="z">مبارك! ختمتم القرآن الكريم كاملًا — تقبّل الله منكم</div>`);
+    const blocks = pd.r[k].flatMap(sg => flat[sg.j].slice(sg.a, sg.b));
+    return `<section class="reading" id="r${k}">
+      <div class="rh"><span class="k">${AR(k+1)}</span><div><b>ورد ${PRAY[k]}</b><span>ص ${s.pg} · ${esc(s.from)} ← ${esc(s.to)} · ${minutes(s.n)} د</span></div></div>
+      ${blocks.map(b => blockHTML(b, bas)).join('')}
+      <div class="end">
+        <label><input type="checkbox" class="tk" id="e${k}" data-k="${k}" ${isDone(d,k)?'checked':''}> تم ورد ${PRAY[k]} — الحمد لله</label>
+        ${note(k) ? azLink(k, note(k)) : ''}
+        ${nextBtn}
+      </div></section>`;
+  }).join('');
+  app.innerHTML = `
+    <div class="jump"><div class="in">${PRAY.map((p, k) => `<button data-to="${k}" data-j="${k}">${p}</button>`).join('')}</div></div>
+    <div class="card dayhd"><span class="num">${AR(d)}</span><div><b>${dayTitle(d)}</b><span>${esc(dayRange(d))}</span><span>${pagesWord(np)} · خمسة أوراد</span></div>
+      <div class="size"><button id="qm" aria-label="تصغير خط المصحف">أ−</button><button id="qp" aria-label="تكبير خط المصحف">أ+</button></div></div>
+    <div class="card tt">${rows}</div>
+    <div class="done-banner" id="banner">✓ أتممتم ورد اليوم كاملًا — الحمد لله</div>
+    <ul class="rules">
+      <li>بعد كل صلاة: ورد (${perReading()}).</li>
+      <li>أذكار الصباح بعد الفجر · أذكار المساء بعد العصر · أذكار النوم قبل النوم.</li>
+      <li>فاتتك جلسة؟ اقرأها/اقرئيها مع الجلسة اللي بعدها، المهم ${n === 30 ? 'الجزء' : 'ورد اليوم'} يخلص قبل النوم.</li>
+      <li>وابعت/ي «تم».</li>
+    </ul>
+    ${readings}
+    <div class="nav">
+      ${d > 1 ? `<a class="btn ghost" href="#day-${d-1}">→ اليوم ${AR(d-1)}</a>` : ''}
+      <a class="btn ghost" href="#">كل الأيام</a>
+      ${d < n ? `<a class="btn ghost" href="#day-${d+1}">اليوم ${AR(d+1)} ←</a>` : ''}
+    </div>`;
+  const banner = app.querySelector('#banner');
+  const upd = () => {
+    banner.style.display = dayCount(d) === 5 ? 'block' : 'none';
+    app.querySelectorAll('[data-j]').forEach(b => { const on = isDone(d, +b.dataset.j); b.classList.toggle('done', on); b.textContent = (on ? '✓ ' : '') + PRAY[b.dataset.j]; });
+  };
+  upd();
+  app.querySelectorAll('.tk').forEach(c => c.addEventListener('change', () => {
+    setSegs(R(d, +c.dataset.k), c.checked);
+    app.querySelectorAll(`.tk[data-k="${c.dataset.k}"]`).forEach(o => { o.checked = c.checked; });
+    upd();
+    try { if (c.checked && navigator.vibrate) navigator.vibrate(dayCount(d) === 5 ? [70, 60, 140] : 18); } catch (e) {}
+  }));
+  app.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => { document.getElementById('r' + b.dataset.to).scrollIntoView({behavior: smooth()}); }));
+  const step = [.88, 1, 1.14, 1.28];
+  const size = dir => { let i = step.indexOf(+(state.qs || 1)); if (i < 0) i = 1; state.qs = step[Math.max(0, Math.min(step.length - 1, i + dir))]; save(); applyPrefs(); };
+  app.querySelector('#qm').addEventListener('click', () => size(-1));
+  app.querySelector('#qp').addEventListener('click', () => size(1));
+  if ('IntersectionObserver' in window) {
+    watcher = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) app.querySelectorAll('[data-j]').forEach(b => b.classList.toggle('cur', 'r' + b.dataset.j === e.target.id)); }), {rootMargin: '-30% 0px -65% 0px'});
+    app.querySelectorAll('.reading').forEach(r => watcher.observe(r));
+  }
+  if (pendingScroll !== null) { const el = document.getElementById('r' + pendingScroll); pendingScroll = null; if (el) el.scrollIntoView(); }
+  else if (scrollMem[d]) window.scrollTo(0, scrollMem[d]);
+}
+
+function route() {
+  const h = location.hash, m = /^#day-(\d{1,3})$/.exec(h), z = /^#azkar-(sabah|masaa|nawm)$/.exec(h);
+  const d = m ? +m[1] : 0;
+  if (d >= 1 && d <= 120) showDay(d);
+  else if (z) showAzkar(z[1]);
+  else if (h === '#azkar') showAzkarHome();
+  else if (h === '#settings') showSettings();
+  else showHome();
+}
+window.addEventListener('hashchange', () => {
+  const m = /^#day-(\d{1,3})$/.exec(curHash);
+  if (m) scrollMem[+m[1]] = window.scrollY;
+  prevHash = curHash; curHash = location.hash; route();
+});
+back.addEventListener('click', () => {
+  if (/^#azkar-/.test(location.hash)) location.hash = /^#day-/.test(prevHash) ? prevHash : '#azkar';
+  else location.hash = '';
+});
+route();
+if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
+}
