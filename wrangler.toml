@@ -1,0 +1,9 @@
+# Cloudflare Pages settings for the Khatma site (static files + /api accounts).
+name = "khatma"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "khatma-db"
+database_id = "7227f3dd-326d-4f39-afdf-168538b98956"

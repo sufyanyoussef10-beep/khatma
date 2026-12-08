@@ -7,7 +7,82 @@ const KEY = 'khatma30-v1';
 let state = {b:{}, start:'', theme:'', qs:1, plan:30};
 const QS_NAMES = ['صغير', 'عادي', 'كبير', 'أكبر'];
 try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+/* ---------- account: name + 4-digit PIN, progress kept online (Cloudflare site only) ---------- */
+const AKEY = 'khatma-account', ACCOUNTS = !/github\.io$/.test(location.hostname);
+let acct = null; try { acct = ACCOUNTS ? JSON.parse(localStorage.getItem(AKEY)) || null : null; } catch (e) {}
+const plain = () => JSON.stringify(Object.assign({}, state, {u: 0}));
+let lastPlain = plain(), dirty = false, pushT = null, syncMsg = '';
+try { dirty = !!acct && localStorage.getItem(AKEY + '-dirty') === '1'; } catch (e) {}
+const setDirty = v => { dirty = v; try { localStorage.setItem(AKEY + '-dirty', v ? '1' : '0'); } catch (e) {} };
+/* every real change gets a time stamp; the newer copy (this device or the account) wins */
+const save = () => {
+  const p = plain();
+  if (p !== lastPlain) { lastPlain = p; state.u = Date.now(); if (acct) { setDirty(true); clearTimeout(pushT); pushT = setTimeout(push, 1200); } }
+  store();
+};
+const SAVED = 'محفوظ في حسابك ✓', OFFLINE = 'غير متصل — سيُحفظ عند عودة الاتصال';
+const setStatus = s => { syncMsg = s; const el = document.getElementById('syncst'); if (el) el.textContent = s; };
+async function api(path, method = 'GET', body) {
+  const headers = {'content-type': 'application/json'}; if (acct) headers.authorization = 'Bearer ' + acct.token;
+  const r = await fetch('api/' + path, {method, headers, cache: 'no-store', keepalive: method === 'PUT', body: body ? JSON.stringify(body) : undefined});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    if (r.status === 401 && j.error === 'signin' && acct) { forget(); setStatus(''); }
+    const e = new Error(j.error || 'net'); e.data = j; throw e;
+  }
+  return j;
+}
+async function push() {
+  clearTimeout(pushT);
+  if (!acct || !dirty) return;
+  try { setStatus('جارٍ الحفظ…'); await api('state', 'PUT', {state, updated: state.u || Date.now()}); setDirty(false); setStatus(SAVED); }
+  catch (e) { if (acct) setStatus(OFFLINE); }
+}
+function adopt(s) {                              // this device takes the account's progress
+  state = Object.assign({b:{}, start:'', theme:'', qs:1, plan:30}, s);
+  lastPlain = plain(); store(); setDirty(false); PLAN = null; applyPrefs();
+}
+async function pull(redraw) {
+  if (!acct) return;
+  try {
+    const r = await api('state');
+    if (r.state && (r.updated || 0) > (state.u || 0)) { adopt(r.state); setStatus(SAVED); if (redraw) redrawView(); }
+    else if (dirty || !r.state) { setDirty(true); await push(); }
+    else setStatus(SAVED);
+  } catch (e) { if (acct) setStatus(OFFLINE); }
+}
+function redrawView() {
+  const h = location.hash;
+  if (h === '#settings') showSettings(true); else if (h === '' || h === '#') showHome(true);
+}
+function forget() { acct = null; try { localStorage.removeItem(AKEY); } catch (e) {} setDirty(false); }
+async function signIn(kind, name, pin) {
+  const r = await api(kind, 'POST', kind === 'register' ? {name, pin, state, updated: state.u || Date.now()} : {name, pin});
+  acct = {name: r.name, token: r.token}; try { localStorage.setItem(AKEY, JSON.stringify(acct)); } catch (e) {}
+  if (kind === 'login' && r.state) adopt(r.state);
+  else if (kind === 'login') { setDirty(true); await push(); }
+  else setDirty(false);
+  setStatus(SAVED);
+}
+async function signOut() {
+  if (dirty) { await push();
+    if (dirty && !confirm('آخر تقدّم لم يُحفظ في حسابك بعد لأن الاتصال مقطوع. الخروج الآن يمسحه من هذا الجهاز. متابعة؟')) return false; }
+  try { await api('logout', 'POST'); } catch (e) {}
+  forget(); setStatus('');
+  adopt({theme: state.theme, qs: state.qs});     // the next person on this device starts clean
+  return true;
+}
+const acctErr = e => {
+  const d = (e && e.data) || {};
+  return ({name: 'اكتب/ي اسمًا من حرفين إلى 30 حرفًا.', pin: 'الرقم السري 4 أرقام.',
+    taken: 'هذا الاسم مستخدم. إن كان حسابك فاضغط/ي «دخول»، أو أضف/ي اسمًا ثانيًا ليصبح مختلفًا (مثل: يوسف أحمد).',
+    nouser: 'لا يوجد حساب بهذا الاسم. اضغط/ي «حساب جديد» لإنشائه.',
+    wrongpin: `الرقم السري غير صحيح. باقي ${AR(d.left || 0)} محاولات.`,
+    locked: `محاولات كثيرة. حاول/ي بعد ${AR(d.wait || 15)} دقيقة.`})[e && e.message] || 'تعذّر الاتصال. تأكد/ي من الإنترنت ثم حاول/ي مرة أخرى.';
+};
+const acctCta = () => ACCOUNTS && !acct ? '<a class="card acct-cta" href="#settings">احفظ/ي تقدّمك باسمك ليظهر على أي جهاز ←</a>' : '';
 const PLANS = {15:'جزءان كل يوم', 30:'جزء كل يوم', 60:'نصف جزء كل يوم', 90:'ثلث جزء كل يوم', 120:'ربع جزء كل يوم'};
 const PARTS = {2:['النصف الأول','النصف الثاني'], 3:['الثلث الأول','الثلث الثاني','الثلث الأخير'], 4:['الربع الأول','الربع الثاني','الربع الثالث','الربع الأخير']};
 const LR = s => '⁦' + s + '⁩';        // keeps a range like 121–125 in reading order inside Arabic text
@@ -152,9 +227,9 @@ async function showHome(keep) {
   const line = !nx ? 'مبارك! ختمتم القرآن الكريم — تقبّل الله منكم'
     : today ? `اليوم ${AR(today)} من ${AR(n)} · ${dayTitle(today)}`
     : 'حدّد/ي تاريخ البداية من الإعدادات';
-  const cont = nx
+  const cont = (nx
     ? `<a class="main-cta" href="#day-${nx[0]}" data-go="${nx[1]}"><span class="main-cta-right">${BOOK}<span class="main-cta-title">أكمل القراءة</span></span><span class="main-cta-meta">اليوم ${AR(nx[0])} · ورد ${PRAY[nx[1]]}</span></a>`
-    : `<a class="main-cta" href="#day-1"><span class="main-cta-right">${BOOK}<span class="main-cta-title">افتح/ي المصحف</span></span><span class="main-cta-meta">اليوم 1</span></a>`;
+    : `<a class="main-cta" href="#day-1"><span class="main-cta-right">${BOOK}<span class="main-cta-title">افتح/ي المصحف</span></span><span class="main-cta-meta">اليوم 1</span></a>`) + acctCta();
   const five = PRAY.map((p, k) => { const on = isDone(focus, k), nxt = nx && nx[0] === focus && nx[1] === k;
     return `<button type="button" class="prayer-chip${on ? ' is-done' : ''}${nxt ? ' is-next' : ''}" data-k="${k}" aria-pressed="${on}" aria-label="ورد ${p}${on ? '، تم' : ''}"><span>${p}</span>${CHECK}</button>`; }).join('');
   const allFocus = dayCount(focus) === 5;
@@ -215,7 +290,16 @@ async function showSettings(keep) {
   setTitle('الإعدادات', 'المدة · التاريخ · المظهر · النسخة الاحتياطية');
   try { await getDays(); } catch (e) { failed(); return; }
   const seg = (list, cur, attr) => list.map(([v, l]) => `<button data-${attr}="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('');
-  app.innerHTML = `
+  const acctCard = !ACCOUNTS
+    ? `<div class="card panel"><h3>حسابك</h3><p>الحفظ بالاسم متاح على الرابط الجديد للموقع.</p><a class="btn" href="https://khatma-3eu.pages.dev/">khatma-3eu.pages.dev ←</a></div>`
+    : acct
+    ? `<div class="card panel acct"><h3>حسابك</h3><p>مسجّل/ة باسم <b>${esc(acct.name)}</b>. تقدّمك يُحفظ تلقائيًا ويظهر على أي جهاز تدخل/ين منه بنفس الاسم والرقم السري.</p>
+      <p class="sync" id="syncst">${esc(syncMsg || (dirty ? 'جارٍ الحفظ…' : SAVED))}</p><div class="row"><button class="btn" id="acOut">خروج</button></div></div>`
+    : `<div class="card panel acct"><h3>حسابك</h3><p>ادخل/ي باسمك ورقم سري من 4 أرقام ليُحفظ تقدّمك ويظهر على أي جهاز.</p>
+      <input id="acName" type="text" placeholder="الاسم" maxlength="30" autocomplete="username" aria-label="الاسم">
+      <input id="acPin" type="password" inputmode="numeric" maxlength="4" placeholder="الرقم السري (4 أرقام)" autocomplete="current-password" aria-label="الرقم السري">
+      <div class="row"><button class="btn primary" id="acIn">دخول</button><button class="btn" id="acNew">حساب جديد</button></div><p class="msg" id="acMsg"></p></div>`;
+  app.innerHTML = `${acctCard}
   <div class="card panel"><h3>مدة الختمة</h3><p id="plandesc">${PLANS[N()]} · كل ورد ${perReading()}. تقدّمك محفوظ بالصفحات فلا يضيع عند تغيير المدة.</p>
     <div class="seg" id="plan">${seg(Object.keys(PLANS).map(v => [v, AR(v)]), N(), 'plan')}</div><p class="seg-unit">يومًا</p></div>
   <div class="card panel"><h3>تاريخ بداية الختمة</h3><p>ليعرف الموقع أيّ ورد عليك اليوم.</p>
@@ -235,6 +319,21 @@ async function showSettings(keep) {
   <p class="note">لفتح الموقع كتطبيق: من قائمة المتصفح اختَر/اختاري «إضافة إلى الشاشة الرئيسية».<br>
   نص القرآن وخطّه من <a href="https://quran.com" target="_blank" rel="noopener">quran.com</a> (مصحف المدينة) · الأذكار بمصادرها من الدرر السنية.</p>`;
   const $ = s => app.querySelector(s);
+  if (ACCOUNTS && !acct) {
+    const go = kind => async () => {
+      const name = $('#acName').value.trim(), pin = $('#acPin').value.trim(), m = $('#acMsg');
+      m.style.color = 'var(--bad)';
+      if (name.length < 2) { m.textContent = acctErr({message: 'name'}); return; }
+      if (!/^\d{4}$/.test(pin)) { m.textContent = acctErr({message: 'pin'}); return; }
+      m.style.color = ''; m.textContent = '…';
+      try { await signIn(kind, name, pin); showSettings(true); }
+      catch (e) { m.style.color = 'var(--bad)'; m.textContent = acctErr(e); }
+    };
+    $('#acIn').addEventListener('click', go('login'));
+    $('#acNew').addEventListener('click', go('register'));
+    $('#acPin').addEventListener('keydown', e => { if (e.key === 'Enter') go('login')(); });
+  }
+  if (acct) $('#acOut').addEventListener('click', async () => { if (await signOut()) showSettings(true); });
   const pick = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset); save(); applyPrefs(); showSettings(true); });
   pick('#plan', d => { state.plan = +d.plan; PLAN = null; for (const k in scrollMem) delete scrollMem[k]; });
   pick('#th', d => { state.theme = d.th; });
@@ -462,6 +561,9 @@ back.addEventListener('click', () => {
   else location.hash = '';
 });
 route();
+if (acct) pull(true);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(true); else push(); });
+window.addEventListener('online', () => pull(true));
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {});
   const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded) { reloaded = true; location.reload(); } }); } catch (e) {} }
