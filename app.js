@@ -429,25 +429,26 @@ function audioUrls(v) {                           // v = {j, i, s, a}; a === 0 i
   return out;
 }
 /* Sound for the azkar pages. The pages are pictures, so each zikr is listed here by hand, in the order it is drawn:
-   [page, how far down the page it starts, title, source]. A number is a recording from hisnmuslim.com (Hisn al-Muslim);
-   a list of [surah, first ayah, last ayah] is recited by the reader chosen for the Quran. null = no recording found. */
+   [page, how far down the page it starts, title, source]. A name is a clip in azkar/audio/, cut from the Hisn al-Muslim
+   recordings so that only the words written on the page are said; a list of [surah, first ayah, last ayah] is recited by
+   the reader chosen for the Quran. null = no recording with the page's wording, so that zikr is passed over. */
 const AZ_AUDIO = {
-  sabah: [[1,.27,'اللهم بك أصبحنا',78],[1,.49,'سبحان الله وبحمده عدد خلقه',94],[1,.75,'أصبحنا على فطرة الإسلام',90],[2,.14,'أصبحنا وأصبح الملك لله',77],
-    [2,.6,'اللهم إني أسألك العافية',84],[3,.13,'سيد الاستغفار',79],[3,.46,'اللهم فاطر السموات والأرض',85],[3,.74,'بسم الله الذي لا يضر مع اسمه شيء',86],
-    [4,.09,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.6,'سبحان الله وبحمده',91],[4,.74,'لا إله إلا الله وحده لا شريك له',93]],
-  masaa: [[1,.27,'اللهم بك أمسينا',78],[1,.48,'أعوذ بكلمات الله التامات',97],[1,.74,'أمسينا على فطرة الإسلام',90],[2,.15,'أمسينا وأمسى الملك لله',77],
-    [2,.61,'اللهم إني أسألك العافية',84],[3,.1,'سيد الاستغفار',79],[3,.38,'اللهم فاطر السموات والأرض',85],[3,.6,'لا إله إلا الله وحده لا شريك له',93],
-    [3,.77,'بسم الله الذي لا يضر مع اسمه شيء',86],[4,.2,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.75,'سبحان الله وبحمده',91]],
-  nawm: [[1,.25,'باسمك اللهم أموت وأحيا',105],[1,.34,'رب قني عذابك',104],[1,.43,'الحمد لله الذي أطعمنا وسقانا',108],[1,.58,'اللهم خلقت نفسي',103],
-    [1,.79,'باسمك رب وضعت جنبي',102],[2,.1,'بسم الله وضعت جنبي',null],[2,.33,'اللهم فاطر السموات والأرض',109],[2,.56,'اللهم رب السموات ورب الأرض',107],
+  sabah: [[1,.27,'اللهم بك أصبحنا','bika-sabah'],[1,.49,'سبحان الله وبحمده عدد خلقه','adada-khalqih'],[1,.75,'أصبحنا على فطرة الإسلام','fitra-sabah'],[2,.14,'أصبحنا وأصبح الملك لله','mulk-sabah'],
+    [2,.6,'اللهم إني أسألك العافية','afiya'],[3,.13,'سيد الاستغفار','sayyid-istighfar'],[3,.46,'اللهم فاطر السموات والأرض','fatir'],[3,.74,'بسم الله الذي لا يضر مع اسمه شيء','bismillah-la-yadurr'],
+    [4,.09,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.6,'سبحان الله وبحمده','subhan-bihamdih'],[4,.74,'لا إله إلا الله وحده لا شريك له','tahlil']],
+  masaa: [[1,.27,'اللهم بك أمسينا','bika-masaa'],[1,.48,'أعوذ بكلمات الله التامات','kalimat-tammat'],[1,.74,'أمسينا على فطرة الإسلام',null],[2,.15,'أمسينا وأمسى الملك لله',null],
+    [2,.61,'اللهم إني أسألك العافية','afiya'],[3,.1,'سيد الاستغفار','sayyid-istighfar'],[3,.38,'اللهم فاطر السموات والأرض','fatir'],[3,.6,'لا إله إلا الله وحده لا شريك له','tahlil'],
+    [3,.77,'بسم الله الذي لا يضر مع اسمه شيء','bismillah-la-yadurr'],[4,.2,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.75,'سبحان الله وبحمده','subhan-bihamdih']],
+  nawm: [[1,.25,'باسمك اللهم أموت وأحيا','amut-wa-ahya'],[1,.34,'رب قني عذابك',null],[1,.43,'الحمد لله الذي أطعمنا وسقانا','atamana'],[1,.58,'اللهم خلقت نفسي','khalaqta-nafsi'],
+    [1,.79,'باسمك رب وضعت جنبي','wadatu-janbi'],[2,.1,'بسم الله وضعت جنبي',null],[2,.33,'اللهم فاطر السموات والأرض','fatir'],[2,.56,'اللهم رب السموات ورب الأرض','rabb-samawat'],
     [3,.1,'آية الكرسي',[[2,255,255]]],[3,.48,'آخر آيتين من سورة البقرة',[[2,285,286]]],[4,.09,'سورة الكافرون',[[109,1,6]]],
-    [4,.35,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[5,.27,'التسبيح والتحميد والتكبير',106],[5,.53,'اللهم أسلمت نفسي إليك',111]]
+    [4,.35,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[5,.27,'التسبيح والتحميد والتكبير','tasbih-nawm'],[5,.53,'اللهم أسلمت نفسي إليك','aslamtu']]
 };
 const SURAH_G = {2: 7, 109: 6207, 112: 6221, 113: 6225, 114: 6230};   // ayahs before each surah used above, for the second audio source
 function azTracks(key) {
   const out = [], items = AZ_AUDIO[key]; let n = 0;
   for (const [pg, top, t, src] of items) { n++;
-    if (typeof src === 'number') out.push({n, pg, top, zt: t, u: [`https://www.hisnmuslim.com/audio/ar/${src}.mp3`, `https://hisnmuslim.com/audio/ar/${src}.mp3`]});
+    if (typeof src === 'string') out.push({n, pg, top, zt: t, u: [`azkar/audio/${src}.mp3`]});
     else if (src) for (const [s, from, to] of src) for (let x = from; x <= to; x++)
       out.push({n, pg, top, zt: src.length > 1 ? 'سورة ' + SURAHS[s - 1] : t, s, a: x, g: SURAH_G[s] + x});
   }
