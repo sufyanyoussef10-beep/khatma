@@ -401,7 +401,7 @@ async function showAzkar(key) {
 }
 
 /* ---------- listening and copying ---------- */
-/* data/text/NN.json lists a juz's ayahs in order as [surah, ayah, text]; the n-th ayah drawn on the pages is the n-th entry.
+/* data/text/NN.json lists a juz's ayahs in order as [surah, ayah, text] (quran.com's text_uthmani: standard Unicode, so it reads right wherever it is pasted); the n-th ayah drawn on the pages is the n-th entry.
    Recitations are streamed ayah by ayah from everyayah.com (cdn.islamic.network as a second source where the reciter is there too). */
 const SURAHS = 'الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس'.split('،');
 const JUZ_AYAHS = [148,111,126,131,124,110,149,142,159,127,151,170,154,227,185,269,190,202,339,171,178,169,357,175,246,195,399,137,431,564];
@@ -485,7 +485,7 @@ function wardCopy(list, title) {                  // a whole reading: surah head
   let out = '', cur = '';
   const flush = () => { if (cur) { out += cur.trim() + '\n'; cur = ''; } };
   for (const v of list) {
-    if (v.a === 1) { flush(); out += (out ? '\n' : '') + 'سورة ' + SURAHS[v.s - 1] + '\n'; if (v.s !== 1 && v.s !== 9) out += 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n'; }
+    if (v.a === 1) { flush(); out += (out ? '\n' : '') + 'سورة ' + SURAHS[v.s - 1] + '\n'; if (v.s !== 1 && v.s !== 9) out += 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ\n'; }
     cur += v.t + ' ﴿' + AR_IN(v.a) + '﴾ ';
   }
   flush();
