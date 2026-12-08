@@ -382,6 +382,7 @@ async function showAzkar(key) {
   if (location.hash !== '#azkar-' + key) return;
   frame('azkar', true, a.bg);
   app.innerHTML = `<div class="azseg" style="background:${a.bg}"><div class="seg">${AZK.map(([k]) => `<a href="#azkar-${k}" class="${k===key?'on':''}">${AZ[k].t.replace('أذكار ','')}</a>`).join('')}</div></div>
+    ${AZ_AUDIO[key] ? `<div class="azlisten"><button type="button" class="rbtn" id="azListen">${ICO.ear}<span>استماع إلى ${AZ[key].t}</span></button></div>` : ''}
     <div class="azpages" style="--acc:${a.acc}">${a.pages.map((p, i) => `<div class="pg" style="aspect-ratio:${a.w}/${a.h}"><img alt="${esc(p.alt)}" src="azkar/${key}/${i+1}.webp" ${i ? 'loading="lazy"' : ''}>${p.o}</div>`).join('')}</div>`;
   /* counters behave as in the approved phone edition: they start again each day */
   const today = new Date().toDateString(); let st = {};
@@ -394,6 +395,8 @@ async function showAzkar(key) {
     b.addEventListener('click', () => { const n = st[id] || 0; if (n >= t) return; st[id] = n + 1; keep(); show(id); flash(b);
       try { if (navigator.vibrate) navigator.vibrate(n + 1 >= t ? [70, 60, 140] : 14); } catch (e) {} }); });
   app.querySelectorAll('.rst').forEach(b => b.addEventListener('click', () => { b.dataset.ids.split(',').forEach(id => { st[id] = 0; show(id); }); keep(); flash(b); }));
+  const lb = document.getElementById('azListen');
+  if (lb) lb.addEventListener('click', () => { const l = azTracks(key); l.end = 'انتهت ' + AZ[key].t; player.start(l, 0, AZ[key].t); });
   window.scrollTo(0, 0);
 }
 
@@ -420,10 +423,38 @@ const recOptions = () => RECITERS.map(r => `<option value="${r[0]}"${r[0] === re
 const p3 = n => String(n).padStart(3, '0');
 const globalAyah = (j, i) => JUZ_AYAHS.slice(0, j - 1).reduce((t, x) => t + x, 0) + i + 1;
 function audioUrls(v) {                           // v = {j, i, s, a}; a === 0 is the basmala said before a surah
+  if (v.u) return v.u;
   const r = reciter(), s = v.a ? v.s : 1, a = v.a || 1, out = [`https://everyayah.com/data/${r[2]}/${p3(s)}${p3(a)}.mp3`];
-  if (r[3]) out.push(`https://cdn.islamic.network/quran/audio/${r[3]}/${v.a ? globalAyah(v.j, v.i) : 1}.mp3`);
+  if (r[3]) out.push(`https://cdn.islamic.network/quran/audio/${r[3]}/${v.a ? (v.g || globalAyah(v.j, v.i)) : 1}.mp3`);
   return out;
 }
+/* Sound for the azkar pages. The pages are pictures, so each zikr is listed here by hand, in the order it is drawn:
+   [page, how far down the page it starts, title, source]. A number is a recording from hisnmuslim.com (Hisn al-Muslim);
+   a list of [surah, first ayah, last ayah] is recited by the reader chosen for the Quran. null = no recording found. */
+const AZ_AUDIO = {
+  sabah: [[1,.27,'اللهم بك أصبحنا',78],[1,.49,'سبحان الله وبحمده عدد خلقه',94],[1,.75,'أصبحنا على فطرة الإسلام',90],[2,.14,'أصبحنا وأصبح الملك لله',77],
+    [2,.6,'اللهم إني أسألك العافية',84],[3,.13,'سيد الاستغفار',79],[3,.46,'اللهم فاطر السموات والأرض',85],[3,.74,'بسم الله الذي لا يضر مع اسمه شيء',86],
+    [4,.09,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.6,'سبحان الله وبحمده',91],[4,.74,'لا إله إلا الله وحده لا شريك له',93]],
+  masaa: [[1,.27,'اللهم بك أمسينا',78],[1,.48,'أعوذ بكلمات الله التامات',97],[1,.74,'أمسينا على فطرة الإسلام',90],[2,.15,'أمسينا وأمسى الملك لله',77],
+    [2,.61,'اللهم إني أسألك العافية',84],[3,.1,'سيد الاستغفار',79],[3,.38,'اللهم فاطر السموات والأرض',85],[3,.6,'لا إله إلا الله وحده لا شريك له',93],
+    [3,.77,'بسم الله الذي لا يضر مع اسمه شيء',86],[4,.2,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.75,'سبحان الله وبحمده',91]],
+  nawm: [[1,.25,'باسمك اللهم أموت وأحيا',105],[1,.34,'رب قني عذابك',104],[1,.43,'الحمد لله الذي أطعمنا وسقانا',108],[1,.58,'اللهم خلقت نفسي',103],
+    [1,.79,'باسمك رب وضعت جنبي',102],[2,.1,'بسم الله وضعت جنبي',null],[2,.33,'اللهم فاطر السموات والأرض',109],[2,.56,'اللهم رب السموات ورب الأرض',107],
+    [3,.1,'آية الكرسي',[[2,255,255]]],[3,.48,'آخر آيتين من سورة البقرة',[[2,285,286]]],[4,.09,'سورة الكافرون',[[109,1,6]]],
+    [4,.35,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[5,.27,'التسبيح والتحميد والتكبير',106],[5,.53,'اللهم أسلمت نفسي إليك',111]]
+};
+const SURAH_G = {2: 7, 109: 6207, 112: 6221, 113: 6225, 114: 6230};   // ayahs before each surah used above, for the second audio source
+function azTracks(key) {
+  const out = [], items = AZ_AUDIO[key]; let n = 0;
+  for (const [pg, top, t, src] of items) { n++;
+    if (typeof src === 'number') out.push({n, pg, top, zt: t, u: [`https://www.hisnmuslim.com/audio/ar/${src}.mp3`, `https://hisnmuslim.com/audio/ar/${src}.mp3`]});
+    else if (src) for (const [s, from, to] of src) for (let x = from; x <= to; x++)
+      out.push({n, pg, top, zt: src.length > 1 ? 'سورة ' + SURAHS[s - 1] : t, s, a: x, g: SURAH_G[s] + x});
+  }
+  out.total = n;
+  return out;
+}
+const trackTitle = v => v.zt || `${SURAHS[v.s - 1]} · آية ${AR(v.a)}`;
 const tcache = {};
 const getText = j => tcache[j] || (tcache[j] = fetch(`data/text/${String(j).padStart(2,'0')}.json`).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(e => { delete tcache[j]; return null; }));
 const AR_IN = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -464,7 +495,7 @@ function wardCopy(list, title) {                  // a whole reading: surah head
 
 /* the player: one <audio> that walks a reading ayah by ayah, so it keeps going with the screen off */
 const player = {
-  el: null, bar: null, list: null, pos: 0, name: '', bas: false, src: 0, next: null, fails: 0, err: '', retry: null,
+  el: null, bar: null, list: null, pos: 0, seen: 0, name: '', bas: false, src: 0, next: null, fails: 0, err: '', retry: null,
   ensure() {
     if (this.el) return;
     const a = this.el = new Audio(); a.preload = 'auto';
@@ -476,19 +507,19 @@ const player = {
     const b = this.bar = document.createElement('div'); b.className = 'player'; b.hidden = true; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'مشغّل التلاوة');
     b.innerHTML = `<div class="pl-top"><div class="pl-info"><b id="plT"></b><span id="plS" aria-live="polite"></span></div><button class="pl-x" id="plX" type="button" aria-label="إيقاف وإغلاق">${ICO.x}</button></div>
       <div class="pl-row"><label class="pl-rec"><span>القارئ</span><select id="plR" aria-label="القارئ">${recOptions()}</select></label>
-      <div class="pl-ctl"><button id="plP" type="button" class="flip" aria-label="الآية السابقة">${ICO.skip}</button><button id="plG" type="button" class="pl-main" aria-label="تشغيل"></button><button id="plN" type="button" aria-label="الآية التالية">${ICO.skip}</button></div></div>`;
+      <div class="pl-ctl"><button id="plP" type="button" class="flip" aria-label="السابق">${ICO.skip}</button><button id="plG" type="button" class="pl-main" aria-label="تشغيل"></button><button id="plN" type="button" aria-label="التالي">${ICO.skip}</button></div></div>`;
     document.body.appendChild(b);
     b.querySelector('#plX').addEventListener('click', () => this.stop());
     b.querySelector('#plG').addEventListener('click', () => this.toggle());
-    b.querySelector('#plP').addEventListener('click', () => this.go(this.pos - 1));
-    b.querySelector('#plN').addEventListener('click', () => this.go(this.pos + 1));
+    b.querySelector('#plP').addEventListener('click', () => this.step(-1));
+    b.querySelector('#plN').addEventListener('click', () => this.step(1));
     b.querySelector('#plR').addEventListener('change', e => { setReciter(e.target.value); });
     if ('mediaSession' in navigator) { const ms = navigator.mediaSession, set = (k, f) => { try { ms.setActionHandler(k, f); } catch (e) {} };
       set('play', () => this.toggle(true)); set('pause', () => this.toggle(false));
-      set('previoustrack', () => this.go(this.pos - 1)); set('nexttrack', () => this.go(this.pos + 1)); }
+      set('previoustrack', () => this.step(-1)); set('nexttrack', () => this.step(1)); }
   },
   start(list, pos, name) {
-    this.ensure(); this.list = list; this.name = name; this.fails = 0;
+    this.ensure(); this.list = list; this.name = name; this.fails = 0; this.seen = 0;
     this.bar.hidden = false; document.body.classList.add('pl-on');
     this.go(pos, true);
   },
@@ -500,6 +531,13 @@ const player = {
     this.bas = v.a === 1 && v.s !== 1 && v.s !== 9;   // the basmala is said first; it is not part of the ayah's own file
     this.src = 0; this.load(); this.mark(!first);
   },
+  step(d) {                                      // on the azkar pages one zikr can be several recordings: move a whole zikr at a time
+    const l = this.list; if (!l) return; const n = l[this.pos].n; let p = this.pos;
+    if (n === undefined) { this.go(p + d); return; }
+    if (d > 0) { while (p < l.length && l[p].n === n) p++; }
+    else { while (p > 0 && l[p - 1].n === n) p--; if (p > 0) { const m = l[--p].n; while (p > 0 && l[p - 1].n === m) p--; } }
+    this.go(p);
+  },
   cur() { const v = this.list[this.pos]; return this.bas ? {j: v.j, i: v.i, s: v.s, a: 0} : v; },
   load(keepErr) {
     if (!keepErr) this.err = ''; clearTimeout(this.retry);
@@ -509,7 +547,7 @@ const player = {
     const nx = this.list[this.pos + 1];          // warm up the next ayah so there is no gap
     if (!this.bas && nx && !(nx.a === 1 && nx.s !== 1 && nx.s !== 9)) { try { this.next = new Audio(); this.next.preload = 'auto'; this.next.src = audioUrls(nx)[0]; } catch (e) {} }
     if ('mediaSession' in navigator && window.MediaMetadata) { const v = this.list[this.pos];
-      try { navigator.mediaSession.metadata = new MediaMetadata({title: `${SURAHS[v.s - 1]} · آية ${AR(v.a)}`, artist: reciter()[1], album: this.name,
+      try { navigator.mediaSession.metadata = new MediaMetadata({title: trackTitle(v), artist: v.u ? '' : reciter()[1], album: this.name,
         artwork: [{src: 'icon-512.png', sizes: '512x512', type: 'image/png'}]}); } catch (e) {} }
   },
   advance() { if (this.bas) { this.bas = false; this.src = 0; this.load(); } else this.go(this.pos + 1); },
@@ -520,7 +558,7 @@ const player = {
     const at = this.pos, list = this.list;
     if (++this.fails <= 2) { this.err = 'ضعف في الاتصال — إعادة المحاولة…'; this.paint(); clearTimeout(this.retry);   // a weak connection: try the ayah again by itself
       this.retry = setTimeout(() => { if (this.list === list && this.pos === at) { this.src = 0; this.load(true); } }, 2500); return; }
-    this.err = navigator.onLine === false ? 'لا يوجد اتصال بالإنترنت' : 'تعذّر تشغيل هذه التلاوة — جرّب/ي قارئًا آخر'; this.paint();
+    this.err = navigator.onLine === false ? 'لا يوجد اتصال بالإنترنت' : this.list[this.pos].u ? 'تعذّر تشغيل هذا الذكر — انتقل/ي إلى التالي' : 'تعذّر تشغيل هذه التلاوة — جرّب/ي قارئًا آخر'; this.paint();
   },
   toggle(want) {
     if (!this.list) return; const a = this.el, play = want === undefined ? (a.paused || !!a.error || !!this.err) : want;
@@ -529,23 +567,29 @@ const player = {
   mark(scroll) {
     document.querySelectorAll('.v.on').forEach(e => e.classList.remove('on'));
     const v = this.list[this.pos], el = document.querySelector(`.v[data-v="${v.j}-${v.i}"]`);
+    document.querySelectorAll('.azon').forEach(e => e.remove());
+    if (v.pg) { const pg = document.querySelectorAll('.azpages .pg')[v.pg - 1];
+      if (pg) { const m = document.createElement('i'); m.className = 'azon'; m.style.top = v.top * 100 + '%'; pg.appendChild(m);
+        if (this.seen !== v.n) { const r = pg.getBoundingClientRect(); window.scrollTo({top: Math.max(0, scrollY + r.top + v.top * r.height - 130), behavior: smooth()}); } }
+      this.seen = v.n; }
     if (el) { el.classList.add('on'); if (scroll) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 250) el.scrollIntoView({block: 'center', behavior: smooth()}); } }
   },
   paint(loading) {
     if (!this.bar || !this.list) return; const v = this.list[this.pos], a = this.el, err = this.err, on = !a.paused && !a.error && !(err && this.fails > 2);
-    this.bar.querySelector('#plT').textContent = `${SURAHS[v.s - 1]} · آية ${AR(v.a)}`;
-    this.bar.querySelector('#plS').textContent = err || `${this.name} · ${AR(this.pos + 1)} من ${AR(this.list.length)}${loading && on ? ' · جارٍ التحميل…' : ''}`;
+    this.bar.querySelector('#plT').textContent = trackTitle(v);
+    this.bar.querySelector('.pl-rec').style.visibility = v.u ? 'hidden' : '';
+    this.bar.querySelector('#plS').textContent = err || `${this.name} · ${AR(v.n || this.pos + 1)} من ${AR(this.list.total || this.list.length)}${loading && on ? ' · جارٍ التحميل…' : ''}`;
     this.bar.querySelector('#plS').classList.toggle('bad', !!err);
     const g = this.bar.querySelector('#plG'); g.innerHTML = on ? ICO.pause : ICO.play; g.setAttribute('aria-label', on ? 'إيقاف مؤقت' : 'تشغيل');
-    this.bar.querySelector('#plP').disabled = this.pos === 0;
+    this.bar.querySelector('#plP').disabled = v.n ? v.n === this.list[0].n : this.pos === 0;
     if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {} }
   },
-  finish() { const n = this.name; this.stop(); toast('انتهت تلاوة ' + n); },
+  finish() { const m = this.list.end || 'انتهت تلاوة ' + this.name; this.stop(); toast(m); },
   stop() {
     if (!this.el) return;
     try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } catch (e) {}
     this.list = null; this.next = null; this.err = ''; clearTimeout(this.retry); if (this.bar) this.bar.hidden = true; document.body.classList.remove('pl-on');
-    document.querySelectorAll('.v.on').forEach(e => e.classList.remove('on'));
+    document.querySelectorAll('.v.on').forEach(e => e.classList.remove('on')); document.querySelectorAll('.azon').forEach(e => e.remove());
     if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch (e) {} }
   }
 };

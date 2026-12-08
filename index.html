@@ -272,9 +272,11 @@ body.az-on .app-shell{background:transparent}
 
 /* Listening and copying */
 .q{-webkit-user-select:none;user-select:none}
-.v{cursor:pointer;border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-color 200ms ease}
-.v.on{background:color-mix(in srgb,var(--accent-green) 30%,transparent)}
-.v.pick{background:color-mix(in srgb,var(--ink-primary) 12%,transparent)}
+.v{cursor:pointer;transition:color 200ms ease}
+.v.on,.v.pick{color:color-mix(in srgb,var(--accent-green) 62%,var(--ink-primary))}
+.azlisten{width:min(100%,600px);margin:0 auto;padding:4px 0 12px;display:flex}
+.azon{position:absolute;inset-inline-start:0;width:5px;height:5%;border-radius:0 5px 5px 0;background:rgb(var(--acc));pointer-events:none}
+[dir=rtl] .azon{border-radius:5px 0 0 5px}
 .ract{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;background:var(--bg-card);border-bottom:1px solid var(--rule-tile)}
 .ract p{flex:1 1 100%;font-size:12px;line-height:18px;color:var(--muted-stat);text-align:center}
 .rbtn{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--rule-adhkar);border-radius:13px;background:var(--bg-surface);color:var(--ink-btn);font-size:14px;font-weight:600;cursor:pointer;padding:8px 10px;transition:transform 120ms ease}
