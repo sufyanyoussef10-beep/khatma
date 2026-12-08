@@ -446,9 +446,26 @@ const AZ_AUDIO = {
     [4,.35,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[5,.27,'التسبيح والتحميد والتكبير','tasbih-nawm'],[5,.53,'اللهم أسلمت نفسي إليك','aslamtu']]
 };
 const SURAH_G = {2: 7, 109: 6207, 112: 6221, 113: 6225, 114: 6230};   // ayahs before each surah used above, for the second audio source
+/* A second voice for the azkar: clips in azkar/audio/v2/<page>-<number>.mp3, made by a voice-cloning model and checked
+   word by word. AZ_V2 lists the azkar that have such a clip; the listener picks the voice in the player. */
+const AZ_V2 = {sabah: [1,2,3,4,7,8,10,11], masaa: [1,2,3,4,7,8,9,11], nawm: [4,5,7,13]};
+const AZ_VOICES = [['reader', 'القارئ (حصن المسلم)'], ['v2', 'الصوت الثاني (مولَّد آليًا)']];
+const VKEY = 'khatma-azvoice';
+let azVoice = 'reader'; try { const v = localStorage.getItem(VKEY); if (AZ_VOICES.some(x => x[0] === v)) azVoice = v; } catch (e) {}
+const hasV2 = key => (AZ_V2[key] || []).length > 0;
+function setAzVoice(id) {
+  if (!AZ_VOICES.some(x => x[0] === id)) return;
+  azVoice = id; try { localStorage.setItem(VKEY, id); } catch (e) {}
+  const l = player.list;
+  if (l && l.key) { const n = l[player.pos].n, was = !player.el.paused || !!l[player.pos].gap, nl = azTracks(l.key); nl.end = l.end;
+    player.list = nl; player.seen = n; player.go(Math.max(0, nl.findIndex(x => x.n === n)), true); if (!was) player.el.pause(); }
+}
 function azTracks(key) {
-  const out = [], items = AZ_AUDIO[key]; let n = 0;
-  for (const [pg, top, t, src] of items) { n++;
+  const out = [], items = AZ_AUDIO[key]; let n = 0; out.key = key;
+  for (const [pg, top, t, src] of items) {
+    /* the second voice, when chosen; it also fills a zikr the reader has no clip for */
+    if ((azVoice === 'v2' || !src) && !Array.isArray(src) && AZ_V2[key].includes(n + 1)) { n++; out.push({n, pg, top, zt: t, u: [`azkar/audio/v2/${key}-${n}.mp3`]}); continue; }
+    n++;
     if (typeof src === 'string') out.push({n, pg, top, zt: t, u: [`azkar/audio/${src}.mp3`]});
     else if (!src) out.push({n, pg, top, zt: t, gap: true});
     else if (src) for (const [s, from, to] of src) for (let x = from; x <= to; x++)
@@ -509,7 +526,7 @@ const player = {
     a.addEventListener('waiting', () => this.paint(true));
     const b = this.bar = document.createElement('div'); b.className = 'player'; b.hidden = true; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'مشغّل التلاوة');
     b.innerHTML = `<div class="pl-top"><div class="pl-info"><b id="plT"></b><span id="plS" aria-live="polite"></span></div><button class="pl-x" id="plX" type="button" aria-label="إيقاف وإغلاق">${ICO.x}</button></div>
-      <div class="pl-row"><label class="pl-rec"><span>القارئ</span><select id="plR" aria-label="القارئ">${recOptions()}</select></label>
+      <div class="pl-row"><label class="pl-rec"><span>القارئ</span><select id="plR" aria-label="القارئ">${recOptions()}</select></label><label class="pl-rec" id="plVw" hidden><span>الصوت</span><select id="plV" aria-label="صوت الأذكار">${AZ_VOICES.map(v => `<option value="${v[0]}"${v[0] === azVoice ? ' selected' : ''}>${v[1]}</option>`).join('')}</select></label>
       <div class="pl-ctl"><button id="plP" type="button" class="flip" aria-label="السابق">${ICO.skip}</button><button id="plG" type="button" class="pl-main" aria-label="تشغيل"></button><button id="plN" type="button" aria-label="التالي">${ICO.skip}</button></div></div>`;
     document.body.appendChild(b);
     b.querySelector('#plX').addEventListener('click', () => this.stop());
@@ -517,6 +534,7 @@ const player = {
     b.querySelector('#plP').addEventListener('click', () => this.step(-1));
     b.querySelector('#plN').addEventListener('click', () => this.step(1));
     b.querySelector('#plR').addEventListener('change', e => { setReciter(e.target.value); });
+    b.querySelector('#plV').addEventListener('change', e => { setAzVoice(e.target.value); });
     if ('mediaSession' in navigator) { const ms = navigator.mediaSession, set = (k, f) => { try { ms.setActionHandler(k, f); } catch (e) {} };
       set('play', () => this.toggle(true)); set('pause', () => this.toggle(false));
       set('previoustrack', () => this.step(-1)); set('nexttrack', () => this.step(1)); }
@@ -584,7 +602,8 @@ const player = {
   paint(loading) {
     if (!this.bar || !this.list) return; const v = this.list[this.pos], a = this.el, err = this.err, on = v.gap || (!a.paused && !a.error && !(err && this.fails > 2));
     this.bar.querySelector('#plT').textContent = trackTitle(v);
-    this.bar.querySelector('.pl-rec').style.visibility = v.u ? 'hidden' : '';
+    const azv = !v.s && !!this.list.key && hasV2(this.list.key), rw = this.bar.querySelector('.pl-rec'), vw = this.bar.querySelector('#plVw');
+    rw.hidden = azv; rw.style.visibility = !azv && !v.s ? 'hidden' : ''; vw.hidden = !azv;
     this.bar.querySelector('#plS').textContent = err || `${this.name} · ${AR(v.n || this.pos + 1)} من ${AR(this.list.total || this.list.length)}${v.gap ? ' · لا يوجد تسجيل لهذا الذكر، يُقرأ من الصفحة' : loading && on ? ' · جارٍ التحميل…' : ''}`;
     this.bar.querySelector('#plS').classList.toggle('bad', !!err);
     const g = this.bar.querySelector('#plG'); g.innerHTML = on ? ICO.pause : ICO.play; g.setAttribute('aria-label', on ? 'إيقاف مؤقت' : 'تشغيل');
