@@ -431,7 +431,8 @@ function audioUrls(v) {                           // v = {j, i, s, a}; a === 0 i
 /* Sound for the azkar pages. The pages are pictures, so each zikr is listed here by hand, in the order it is drawn:
    [page, how far down the page it starts, title, source]. A name is a clip in azkar/audio/, cut from the Hisn al-Muslim
    recordings so that only the words written on the page are said; a list of [surah, first ayah, last ayah] is recited by
-   the reader chosen for the Quran. null = no recording with the page's wording, so that zikr is passed over. */
+   the reader chosen for the Quran. null = no recording with the page's wording: the player stops on that zikr for a few
+   seconds and says so, then goes on, so that the count never jumps. */
 const AZ_AUDIO = {
   sabah: [[1,.27,'اللهم بك أصبحنا','bika-sabah'],[1,.49,'سبحان الله وبحمده عدد خلقه','adada-khalqih'],[1,.75,'أصبحنا على فطرة الإسلام','fitra-sabah'],[2,.14,'أصبحنا وأصبح الملك لله','mulk-sabah'],
     [2,.6,'اللهم إني أسألك العافية','afiya'],[3,.13,'سيد الاستغفار','sayyid-istighfar'],[3,.46,'اللهم فاطر السموات والأرض','fatir'],[3,.74,'بسم الله الذي لا يضر مع اسمه شيء','bismillah-la-yadurr'],
@@ -439,7 +440,7 @@ const AZ_AUDIO = {
   masaa: [[1,.27,'اللهم بك أمسينا','bika-masaa'],[1,.48,'أعوذ بكلمات الله التامات','kalimat-tammat'],[1,.74,'أمسينا على فطرة الإسلام',null],[2,.15,'أمسينا وأمسى الملك لله',null],
     [2,.61,'اللهم إني أسألك العافية','afiya'],[3,.1,'سيد الاستغفار','sayyid-istighfar'],[3,.38,'اللهم فاطر السموات والأرض','fatir'],[3,.6,'لا إله إلا الله وحده لا شريك له','tahlil'],
     [3,.77,'بسم الله الذي لا يضر مع اسمه شيء','bismillah-la-yadurr'],[4,.2,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[4,.75,'سبحان الله وبحمده','subhan-bihamdih']],
-  nawm: [[1,.25,'باسمك اللهم أموت وأحيا','amut-wa-ahya'],[1,.34,'رب قني عذابك',null],[1,.43,'الحمد لله الذي أطعمنا وسقانا','atamana'],[1,.58,'اللهم خلقت نفسي','khalaqta-nafsi'],
+  nawm: [[1,.25,'باسمك اللهم أموت وأحيا','amut-wa-ahya'],[1,.34,'رب قني عذابك','rabbi-qini'],[1,.43,'الحمد لله الذي أطعمنا وسقانا','atamana'],[1,.58,'اللهم خلقت نفسي','khalaqta-nafsi'],
     [1,.79,'باسمك رب وضعت جنبي','wadatu-janbi'],[2,.1,'بسم الله وضعت جنبي',null],[2,.33,'اللهم فاطر السموات والأرض','fatir'],[2,.56,'اللهم رب السموات ورب الأرض','rabb-samawat'],
     [3,.1,'آية الكرسي',[[2,255,255]]],[3,.48,'آخر آيتين من سورة البقرة',[[2,285,286]]],[4,.09,'سورة الكافرون',[[109,1,6]]],
     [4,.35,'الإخلاص والفلق والناس',[[112,1,4],[113,1,5],[114,1,6]]],[5,.27,'التسبيح والتحميد والتكبير','tasbih-nawm'],[5,.53,'اللهم أسلمت نفسي إليك','aslamtu']]
@@ -449,6 +450,7 @@ function azTracks(key) {
   const out = [], items = AZ_AUDIO[key]; let n = 0;
   for (const [pg, top, t, src] of items) { n++;
     if (typeof src === 'string') out.push({n, pg, top, zt: t, u: [`azkar/audio/${src}.mp3`]});
+    else if (!src) out.push({n, pg, top, zt: t, gap: true});
     else if (src) for (const [s, from, to] of src) for (let x = from; x <= to; x++)
       out.push({n, pg, top, zt: src.length > 1 ? 'سورة ' + SURAHS[s - 1] : t, s, a: x, g: SURAH_G[s] + x});
   }
@@ -542,18 +544,21 @@ const player = {
   cur() { const v = this.list[this.pos]; return this.bas ? {j: v.j, i: v.i, s: v.s, a: 0} : v; },
   load(keepErr) {
     if (!keepErr) this.err = ''; clearTimeout(this.retry);
+    if (this.list[this.pos].gap) {                 // no recording for this zikr: wait on it, then go on
+      const at = this.pos, list = this.list; try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } catch (e) {}
+      this.retry = setTimeout(() => { if (this.list === list && this.pos === at) this.go(at + 1); }, 8000); this.paint(); return; }
     const u = audioUrls(this.cur())[this.src]; this.el.src = u;
     const p = this.el.play(); if (p && p.catch) p.catch(() => this.paint());
     this.paint(true);
     const nx = this.list[this.pos + 1];          // warm up the next ayah so there is no gap
-    if (!this.bas && nx && !(nx.a === 1 && nx.s !== 1 && nx.s !== 9)) { try { this.next = new Audio(); this.next.preload = 'auto'; this.next.src = audioUrls(nx)[0]; } catch (e) {} }
+    if (!this.bas && nx && !nx.gap && !(nx.a === 1 && nx.s !== 1 && nx.s !== 9)) { try { this.next = new Audio(); this.next.preload = 'auto'; this.next.src = audioUrls(nx)[0]; } catch (e) {} }
     if ('mediaSession' in navigator && window.MediaMetadata) { const v = this.list[this.pos];
       try { navigator.mediaSession.metadata = new MediaMetadata({title: trackTitle(v), artist: v.u ? '' : reciter()[1], album: this.name,
         artwork: [{src: 'icon-512.png', sizes: '512x512', type: 'image/png'}]}); } catch (e) {} }
   },
   advance() { if (this.bas) { this.bas = false; this.src = 0; this.load(); } else this.go(this.pos + 1); },
   failed() {
-    if (!this.list) return;
+    if (!this.list || this.list[this.pos].gap) return;
     if (this.src + 1 < audioUrls(this.cur()).length) { this.src++; this.load(); return; }
     if (this.bas) { this.advance(); return; }      // a reciter without a separate basmala file: go on to the ayah
     const at = this.pos, list = this.list;
@@ -562,7 +567,8 @@ const player = {
     this.err = navigator.onLine === false ? 'لا يوجد اتصال بالإنترنت' : this.list[this.pos].u ? 'تعذّر تشغيل هذا الذكر — انتقل/ي إلى التالي' : 'تعذّر تشغيل هذه التلاوة — جرّب/ي قارئًا آخر'; this.paint();
   },
   toggle(want) {
-    if (!this.list) return; const a = this.el, play = want === undefined ? (a.paused || !!a.error || !!this.err) : want;
+    if (!this.list) return; if (this.list[this.pos].gap) { this.go(this.pos + 1); return; }
+    const a = this.el, play = want === undefined ? (a.paused || !!a.error || !!this.err) : want;
     if (play) { if (a.error || !a.currentSrc || this.err) { this.fails = 0; this.src = 0; this.load(); } else { const p = a.play(); if (p && p.catch) p.catch(() => this.paint()); } } else a.pause();
   },
   mark(scroll) {
@@ -576,10 +582,10 @@ const player = {
     if (el) { el.classList.add('on'); if (scroll) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 250) el.scrollIntoView({block: 'center', behavior: smooth()}); } }
   },
   paint(loading) {
-    if (!this.bar || !this.list) return; const v = this.list[this.pos], a = this.el, err = this.err, on = !a.paused && !a.error && !(err && this.fails > 2);
+    if (!this.bar || !this.list) return; const v = this.list[this.pos], a = this.el, err = this.err, on = v.gap || (!a.paused && !a.error && !(err && this.fails > 2));
     this.bar.querySelector('#plT').textContent = trackTitle(v);
     this.bar.querySelector('.pl-rec').style.visibility = v.u ? 'hidden' : '';
-    this.bar.querySelector('#plS').textContent = err || `${this.name} · ${AR(v.n || this.pos + 1)} من ${AR(this.list.total || this.list.length)}${loading && on ? ' · جارٍ التحميل…' : ''}`;
+    this.bar.querySelector('#plS').textContent = err || `${this.name} · ${AR(v.n || this.pos + 1)} من ${AR(this.list.total || this.list.length)}${v.gap ? ' · لا يوجد تسجيل لهذا الذكر، يُقرأ من الصفحة' : loading && on ? ' · جارٍ التحميل…' : ''}`;
     this.bar.querySelector('#plS').classList.toggle('bad', !!err);
     const g = this.bar.querySelector('#plG'); g.innerHTML = on ? ICO.pause : ICO.play; g.setAttribute('aria-label', on ? 'إيقاف مؤقت' : 'تشغيل');
     this.bar.querySelector('#plP').disabled = v.n ? v.n === this.list[0].n : this.pos === 0;
