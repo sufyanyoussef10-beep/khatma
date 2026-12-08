@@ -14,10 +14,14 @@ const PRAY = ['الفجر','الظهر','العصر','المغرب','العشا�
 const AZ = {sabah:{t:'أذكار الصباح', w:'بعد الفجر'}, masaa:{t:'أذكار المساء', w:'بعد العصر'}, nawm:{t:'أذكار النوم', w:'قبل النوم'}};
 const AZK = [['sabah',0],['masaa',2],['nawm',4]];
 const ICON = {
-  sabah:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.300M12 19.200v2.300M2.500 12h2.300M19.200 12h2.300M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M5.300 18.700l1.600-1.600M17.100 6.900l1.600-1.600"/></svg>',
-  masaa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.500 16a5.500 5.500 0 0 1 11 0M2.500 16h19M5.500 20h13M12 5v2.500M4.800 9.300l1.700 1.700M19.200 9.300L17.500 11"/></svg>',
-  nawm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/></svg>'};
+  sabah:'<svg class="adhkar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+  masaa:'<svg class="adhkar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 18a5 5 0 0 0-10 0"/><line x1="12" y1="9" x2="12" y2="2"/><line x1="4.22" y1="10.22" x2="5.64" y2="11.64"/><line x1="1" y1="18" x2="3" y2="18"/><line x1="21" y1="18" x2="23" y2="18"/><line x1="18.36" y1="11.64" x2="19.78" y2="10.22"/><line x1="23" y1="22" x2="1" y2="22"/></svg>',
+  nawm:'<svg class="adhkar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'};
+const NOW_BADGE = '<span class="now-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><span>وقتها الآن</span></span>';
+const CHECK = '<svg class="chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+const BOOK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4a2 2 0 0 1-2-2V6z"/><path d="M22 6a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h6a2 2 0 0 0 2-2V6z"/></svg>';
 const app = document.getElementById('app'), back = document.getElementById('back'), titleEl = document.getElementById('title');
+const mark = document.getElementById('mark'), glow = document.getElementById('bottomGlow'), themeBtn = document.getElementById('themeToggle');
 let DAYS = null, PLAN = null; const cache = {}, azCache = {}, loadedFonts = new Set(), scrollMem = {};
 let pendingScroll = null, curHash = location.hash, prevHash = '', watcher = null;
 
@@ -103,32 +107,37 @@ function nextReading() {
   for (let d = 1; d <= N(); d++) for (let k = 0; k < 5; k++) if (!isDone(d, k)) return [d, k];
   return null;
 }
-function setTitle(main, sub) { titleEl.innerHTML = esc(main) + '<small>' + esc(sub) + '</small>'; document.title = main; }
+function setTitle(main, sub) { titleEl.innerHTML = '<h1 class="header-title">' + esc(main) + '</h1><p class="header-subtitle">' + esc(sub) + '</p>'; document.title = main; }
 function frame(tab, showBack, bg) {
-  back.hidden = !showBack;
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  back.hidden = !showBack; mark.hidden = showBack;
+  document.querySelectorAll('.tab-bar a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.body.style.background = bg || '';
+  document.body.classList.toggle('az-on', !!bg);
+  glow.classList.remove('is-visible');
   if (watcher) { watcher.disconnect(); watcher = null; }
 }
 const failed = () => { app.innerHTML = '<div class="load">تعذّر التحميل. تأكد/ي من الاتصال ثم <a href="" onclick="location.reload();return false">أعد/أعيدي المحاولة</a>.</div>'; };
 const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 const azNow = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'sabah' : h >= 15 && h < 20 ? 'masaa' : (h >= 20 || h < 4) ? 'nawm' : ''; };
 
-/* the progress flower (modelled and rendered in Blender): 30 petals, one per juz.
-   The jade picture is the flower not read yet; the gold picture lies on top and shows through a per-petal mask. */
-function shamsa(pct, todayJuz) {
-  const stops = [];
-  for (let j = 1; j <= 30; j++) { const f = juzPages(j) / J(j).np; stops.push(`rgba(0,0,0,${f.toFixed(3)}) ${(j - 1) * 12}deg ${j * 12}deg`); }
-  const mask = `conic-gradient(from -6deg, ${stops.join(',')})`;
-  const marks = todayJuz.map(j => `<i class="mark" style="transform:rotate(${(j - 1) * 12}deg)"></i>`).join('');
-  return `<div class="flower" role="img" aria-label="أُنجز ${pct} بالمئة من الختمة">
-    <img src="flower-jade.webp" alt="" width="760" height="760">
-    <img class="gold" src="flower-gold.webp" alt="" width="760" height="760" style="-webkit-mask-image:${mask};mask-image:${mask}">
-    ${marks}<div class="pct"><b>${pct}<small>%</small></b><span>من الختمة</span></div></div>`;
+/* the progress ring: the share of mushaf pages read */
+function ring(pct) {
+  const C = 2 * Math.PI * 54;
+  return `<div class="ring-wrap" role="img" aria-label="نسبة إنجاز الختمة ${pct} بالمئة">
+    <svg class="ring-svg" viewBox="0 0 124 124"><circle class="ring-track" cx="62" cy="62" r="54"/>
+    <circle class="ring-arc" cx="62" cy="62" r="54" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}" data-off="${(C * (1 - pct / 100)).toFixed(2)}"/></svg>
+    <div class="ring-center"><span class="ring-percent">${pct}%</span><span class="ring-caption">من الختمة</span></div></div>`;
+}
+function reveal() {
+  const els = app.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('is-visible')); glow.classList.add('is-visible'); return; }
+  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return;
+    e.target.classList.add('is-visible'); if (e.target.id === 'juzSection') glow.classList.add('is-visible'); io.unobserve(e.target); }), {threshold: .12});
+  els.forEach(e => io.observe(e));
 }
 
 /* ---------- home ---------- */
-async function showHome() {
+async function showHome(keep) {
   frame('home', false);
   try { await getDays(); } catch (e) { failed(); return; }
   const n = N();
@@ -140,42 +149,62 @@ async function showHome() {
   const nx = nextReading(), today = todayNum();
   const focus = today || (nx ? nx[0] : n);
   const line = !nx ? 'مبارك! ختمتم القرآن الكريم — تقبّل الله منكم'
-    : today ? `اليوم <b>${AR(today)}</b> من ${AR(n)} · ${dayTitle(today)}`
-    : 'حدّد/ي تاريخ البداية من الإعدادات ليُعرف «اليوم» تلقائيًا';
+    : today ? `اليوم ${AR(today)} من ${AR(n)} · ${dayTitle(today)}`
+    : 'حدّد/ي تاريخ البداية من الإعدادات';
   const cont = nx
-    ? `<a class="btn gold" href="#day-${nx[0]}" data-go="${nx[1]}">أكمل القراءة · اليوم ${AR(nx[0])} · ورد ${PRAY[nx[1]]}</a>`
-    : `<a class="btn gold" href="#day-1">افتح/ي المصحف</a>`;
-  const five = PRAY.map((p, k) => `<a href="#day-${focus}" data-go="${k}" class="${isDone(focus,k)?'on':''}${nx && nx[0]===focus && nx[1]===k?' next':''}" aria-label="ورد ${p}${isDone(focus,k)?'، تم':''}"><i>✓</i>${p}</a>`).join('');
+    ? `<a class="main-cta" href="#day-${nx[0]}" data-go="${nx[1]}"><span class="main-cta-right">${BOOK}<span class="main-cta-title">أكمل القراءة</span></span><span class="main-cta-meta">اليوم ${AR(nx[0])} · ورد ${PRAY[nx[1]]}</span></a>`
+    : `<a class="main-cta" href="#day-1"><span class="main-cta-right">${BOOK}<span class="main-cta-title">افتح/ي المصحف</span></span><span class="main-cta-meta">اليوم 1</span></a>`;
+  const five = PRAY.map((p, k) => { const on = isDone(focus, k), nxt = nx && nx[0] === focus && nx[1] === k;
+    return `<button type="button" class="prayer-chip${on ? ' is-done' : ''}${nxt ? ' is-next' : ''}" data-k="${k}" aria-pressed="${on}" aria-label="ورد ${p}${on ? '، تم' : ''}"><span>${p}</span>${CHECK}</button>`; }).join('');
+  const allFocus = dayCount(focus) === 5;
   const now = azNow();
-  const az = AZK.map(([k]) => `<a class="az ${k}" href="#azkar-${k}">${k===now?'<span class="now">وقتها الآن</span>':''}${ICON[k]}<b>${AZ[k].t.replace('أذكار ','')}</b><span>${AZ[k].w}</span></a>`).join('');
+  const az = AZK.map(([k]) => `<a class="adhkar-row" href="#azkar-${k}"><span class="adhkar-right">${ICON[k]}<span><span class="adhkar-title">${AZ[k].t.replace('أذكار ','')}</span><span class="adhkar-note">${AZ[k].w}</span></span></span>${k === now ? NOW_BADGE : ''}</a>`).join('');
   let tiles = '';
   for (let d = 1; d <= n; d++) {
-    const c = dayCount(d), dots = [0,1,2,3,4].map(k => `<i class="${isDone(d,k)?'on':''}"></i>`).join('');
-    tiles += `<a class="tile${c===5?' full':''}${d===today?' today':''}" href="#day-${d}" aria-label="اليوم ${AR(d)}، ${dayTitle(d)}، ${AR(c)} من 5">
-      <span class="n">${AR(d)}</span><span class="dots">${dots}</span></a>`;
+    const c = dayCount(d), dots = [0,1,2,3,4].map(k => `<span class="dot${isDone(d,k) ? ' is-filled' : ''}"></span>`).join('');
+    tiles += `<a class="day-tile${c === 5 ? ' is-complete' : ''}${d === today ? ' is-today' : ''}" href="#day-${d}" aria-label="اليوم ${AR(d)}، ${dayTitle(d)}، ${AR(c)} من 5">
+      <span class="tile-top"><span class="tile-num">${AR(d)}</span>${d === today ? '<span class="today-tag">اليوم</span>' : ''}</span><span class="tile-dots">${dots}</span></a>`;
   }
   app.innerHTML = `
-  <section class="hero">
-    ${shamsa(pct, PLAN[(today || focus) - 1].juz)}
-    <p class="line">${line}</p>
-    <div class="stats">
-      <div class="stat"><b>${AR(readings)}<small> / ${AR(n * 5)}</small></b><span>وردًا</span></div>
-      <div class="stat"><b>${AR(juzDone)}<small> / 30</small></b><span>جزءًا</span></div>
+  <section class="block" aria-label="تقدم الختمة">
+    <div class="hero-card">
+      ${ring(pct)}
+      <div class="hero-stats">
+        <div class="hero-day-line">${line}</div>
+        <div class="stats-grid">
+          <div class="stat-item"><span class="stat-value">${AR(readings)} / ${AR(n * 5)}</span><span class="stat-label">وردًا</span></div>
+          <div class="stat-item"><span class="stat-value">${AR(juzDone)} / 30</span><span class="stat-label">جزءًا</span></div>
+        </div>
+      </div>
     </div>
-    ${cont}
   </section>
-  <div class="sec"><h2>أوراد اليوم</h2><a href="#day-${focus}">فتح اليوم ←</a></div>
-  <div class="card today">
-    <div class="hd"><b>اليوم ${AR(focus)} · ${dayTitle(focus)}</b><span>${esc(dayRange(focus))}</span></div>
-    <div class="five">${five}</div>
-  </div>
-  <div class="sec"><h2>الأذكار</h2><span>بعدّاد ومصادر</span></div>
-  <div class="az3">${az}</div>
-  <div class="sec"><h2>${n === 30 ? 'الأجزاء الثلاثون' : 'أيام الختمة'}</h2><a href="#settings">${AR(n)} يومًا · تغيير</a></div>
-  <div class="grid">${tiles}</div>
-  <div class="legend"><span><i></i>ورد تمّت قراءته</span><span><i class="f"></i>يوم مكتمل</span></div>`;
+  <section class="block">${cont}</section>
+  <section class="block reveal" id="todaySection">
+    <div class="section-head"><h2 class="section-title">أوراد اليوم</h2><a href="#day-${focus}" class="section-link">فتح اليوم ←</a></div>
+    <div class="prayer-card">
+      <div class="prayer-card-title">اليوم ${AR(focus)} · ${dayTitle(focus)}</div>
+      <div class="prayer-card-range">${esc(dayRange(focus))}</div>
+      <div class="prayer-chips" role="group" aria-label="أوراد اليوم">${five}</div>
+      <button type="button" class="day-complete-btn" id="completeDay">${allFocus ? 'تم اليوم ' + AR(focus) + ' — الحمد لله' : 'تحديد اليوم كامل'}</button>
+    </div>
+  </section>
+  <section class="block reveal">
+    <div class="section-head"><h2 class="section-title">الأذكار</h2><span class="section-link">بعدّاد ومصادر</span></div>
+    <div class="adhkar-list">${az}</div>
+  </section>
+  <section class="block reveal" id="juzSection">
+    <div class="section-head"><h2 class="section-title">${n === 30 ? 'الأجزاء الثلاثون' : 'أيام الختمة'}</h2><a href="#settings" class="section-link">${AR(n)} يومًا · تغيير</a></div>
+    <div class="days-grid">${tiles}</div>
+    <div class="legend"><span class="legend-chip"><span class="legend-dot" aria-hidden="true"></span><span>ورد تمّت قراءته</span></span><span class="legend-chip"><span class="legend-pill" aria-hidden="true"></span><span>يوم مكتمل</span></span></div>
+  </section>`;
   app.querySelectorAll('[data-go]').forEach(a => a.addEventListener('click', () => { pendingScroll = a.dataset.go; }));
-  window.scrollTo(0, 0);
+  /* the chips tick a reading straight from the home page; the button ticks (or clears) the whole day */
+  const tick = (ks, v) => { ks.forEach(k => setSegs(R(focus, k), v)); try { if (v && navigator.vibrate) navigator.vibrate(dayCount(focus) === 5 ? [70, 60, 140] : 18); } catch (e) {} showHome(true); };
+  app.querySelectorAll('.prayer-chip').forEach(b => b.addEventListener('click', () => tick([+b.dataset.k], !isDone(focus, +b.dataset.k))));
+  app.querySelector('#completeDay').addEventListener('click', () => tick([0,1,2,3,4], !allFocus));
+  const arc = app.querySelector('.ring-arc');
+  if (keep) { arc.style.transition = 'none'; arc.style.strokeDashoffset = arc.dataset.off; app.querySelectorAll('.reveal').forEach(e => e.classList.add('is-visible')); glow.classList.add('is-visible'); app.querySelectorAll('.hero-card,.main-cta').forEach(e => { e.style.animation = 'none'; e.style.opacity = 1; e.style.transform = 'none'; }); }
+  else { setTimeout(() => { arc.style.strokeDashoffset = arc.dataset.off; }, 150); reveal(); window.scrollTo(0, 0); }
 }
 
 /* ---------- settings ---------- */
@@ -186,20 +215,20 @@ async function showSettings() {
   const seg = (list, cur, attr) => list.map(([v, l]) => `<button data-${attr}="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('');
   app.innerHTML = `
   <div class="card panel"><h3>مدة الختمة</h3><p id="plandesc">${PLANS[N()]} · كل ورد ${perReading()}. تقدّمك محفوظ بالصفحات فلا يضيع عند تغيير المدة.</p>
-    <div class="seg" id="plan">${seg(Object.keys(PLANS).map(v => [v, AR(v)]), N(), 'plan')}</div><p style="margin:8px 0 0;text-align:center">يومًا</p></div>
+    <div class="seg" id="plan">${seg(Object.keys(PLANS).map(v => [v, AR(v)]), N(), 'plan')}</div><p class="seg-unit">يومًا</p></div>
   <div class="card panel"><h3>تاريخ بداية الختمة</h3><p>ليعرف الموقع أيّ ورد عليك اليوم.</p>
     <input type="date" id="start" aria-label="تاريخ بداية الختمة" value="${esc(state.start)}"></div>
   <div class="card panel"><h3>المظهر</h3><p>الداكن أريح للعين في ورد العشاء.</p><div class="seg" id="th">${seg([['','تلقائي'],['light','فاتح'],['dark','داكن']], state.theme || '', 'th')}</div></div>
   <div class="card panel"><h3>حجم خط المصحف</h3><p>يتغيّر في صفحات القراءة فقط.</p><div class="seg" id="qs">${seg([[.88,'صغير'],[1,'عادي'],[1.14,'كبير'],[1.28,'أكبر']], +(state.qs || 1), 'qs')}</div></div>
   <div class="card panel"><h3>نقل التقدّم إلى جهاز آخر</h3><p>التقدّم محفوظ على هذا الجهاز فقط. انسخ/ي الكود والصقه/الصقيه في الجهاز الآخر.</p>
-    <div class="row"><button class="btn ghost" id="copy">نسخ الكود</button><button class="btn ghost" id="restoreBtn">استرجاع من كود</button></div>
+    <div class="row"><button class="btn" id="copy">نسخ الكود</button><button class="btn" id="restoreBtn">استرجاع من كود</button></div>
     <div id="box" hidden><textarea id="code" aria-label="كود التقدّم"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" id="apply" hidden>استرجاع التقدّم</button></div></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="apply" hidden>استرجاع التقدّم</button></div></div>
     <p class="msg" id="msg"></p></div>
   <div class="card panel"><h3>بداية جديدة</h3><p>يمسح كل العلامات ويُبقي المدة والتاريخ والمظهر.</p>
-    <div class="row"><button class="btn ghost" id="reset">مسح كل التقدّم</button></div>
-    <div id="confirm" hidden><p style="margin:10px 0">متأكد/ة؟ سيُمسح كل ما علّمته/علّمتيه ولا يمكن التراجع.</p>
-      <div class="row"><button class="btn danger" id="yes">نعم، امسح</button><button class="btn ghost" id="no">لا</button></div></div></div>
+    <div class="row"><button class="btn" id="reset">مسح كل التقدّم</button></div>
+    <div id="confirm" hidden><p style="margin:12px 0">متأكد/ة؟ سيُمسح كل ما علّمته/علّمتيه ولا يمكن التراجع.</p>
+      <div class="row"><button class="btn danger" id="yes">نعم، امسح</button><button class="btn" id="no">لا</button></div></div></div>
   <p class="note">لفتح الموقع كتطبيق: من قائمة المتصفح اختَر/اختاري «إضافة إلى الشاشة الرئيسية».<br>
   نص القرآن وخطّه من <a href="https://quran.com" target="_blank" rel="noopener">quran.com</a> (مصحف المدينة) · الأذكار بمصادرها من الدرر السنية.</p>`;
   const $ = s => app.querySelector(s);
@@ -236,8 +265,7 @@ function showAzkarHome() {
   frame('azkar', false);
   setTitle('الأذكار', 'الصباح · المساء · النوم');
   const now = azNow();
-  app.innerHTML = `<div class="azbig">${AZK.map(([k]) => `<a class="az ${k}" href="#azkar-${k}">${k===now?'<span class="now">وقتها الآن</span>':''}${ICON[k]}
-    <div><b>${AZ[k].t}</b><span>${AZ[k].w} · بعدّاد يبدأ من جديد كل يوم</span></div><span class="go">←</span></a>`).join('')}</div>
+  app.innerHTML = `<div class="adhkar-list big">${AZK.map(([k]) => `<a class="adhkar-row" href="#azkar-${k}"><span class="adhkar-right">${ICON[k]}<span><span class="adhkar-title">${AZ[k].t}</span><span class="adhkar-note">${AZ[k].w} · بعدّاد يبدأ من جديد كل يوم</span></span></span>${k===now ? NOW_BADGE : '<span class="adhkar-go">←</span>'}</a>`).join('')}</div>
   <p class="note">الأذكار من الأحاديث الصحيحة. اضغط/ي على اسم المصدر تحت أي ذكر لفتحه في الدرر السنية أو quran.com.</p>`;
   window.scrollTo(0, 0);
 }
@@ -340,8 +368,8 @@ async function showDay(d) {
     </div>`).join('');
   const readings = L.map((s, k) => {
     const nextBtn = k < 4
-      ? `<button class="btn gold" data-to="${k+1}">الورد القادم: ${PRAY[k+1]} · ص ${L[k+1].pg}</button>`
-      : (d < n ? `<a class="btn gold" href="#day-${d+1}">${ends ? 'مبارك! أتممتم ' + (pd.juz.length > 1 ? 'الجزأين' : 'الجزء ' + AR(lastJuz)) : 'أتممتم ورد اليوم'} · إلى اليوم ${AR(d+1)}</a>`
+      ? `<button class="btn primary" data-to="${k+1}">الورد القادم: ${PRAY[k+1]} · ص ${L[k+1].pg}</button>`
+      : (d < n ? `<a class="btn primary" href="#day-${d+1}">${ends ? 'مبارك! أتممتم ' + (pd.juz.length > 1 ? 'الجزأين' : 'الجزء ' + AR(lastJuz)) : 'أتممتم ورد اليوم'} · إلى اليوم ${AR(d+1)}</a>`
                : `<div class="z">مبارك! ختمتم القرآن الكريم كاملًا — تقبّل الله منكم</div>`);
     const blocks = pd.r[k].flatMap(sg => flat[sg.j].slice(sg.a, sg.b));
     return `<section class="reading" id="r${k}">
@@ -367,9 +395,9 @@ async function showDay(d) {
     </ul>
     ${readings}
     <div class="nav">
-      ${d > 1 ? `<a class="btn ghost" href="#day-${d-1}">→ اليوم ${AR(d-1)}</a>` : ''}
-      <a class="btn ghost" href="#">كل الأيام</a>
-      ${d < n ? `<a class="btn ghost" href="#day-${d+1}">اليوم ${AR(d+1)} ←</a>` : ''}
+      ${d > 1 ? `<a class="btn" href="#day-${d-1}">→ اليوم ${AR(d-1)}</a>` : ''}
+      <a class="btn" href="#">كل الأيام</a>
+      ${d < n ? `<a class="btn" href="#day-${d+1}">اليوم ${AR(d+1)} ←</a>` : ''}
     </div>`;
   const banner = app.querySelector('#banner');
   const upd = () => {
@@ -409,6 +437,11 @@ window.addEventListener('hashchange', () => {
   const m = /^#day-(\d{1,3})$/.exec(curHash);
   if (m) scrollMem[+m[1]] = window.scrollY;
   prevHash = curHash; curHash = location.hash; route();
+});
+themeBtn.addEventListener('click', () => {
+  const dark = state.theme ? state.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  state.theme = dark ? 'light' : 'dark'; save(); applyPrefs();
+  if (location.hash === '#settings') showSettings();
 });
 back.addEventListener('click', () => {
   if (/^#azkar-/.test(location.hash)) location.hash = /^#day-/.test(prevHash) ? prevHash : '#azkar';
