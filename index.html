@@ -270,6 +270,46 @@ textarea{width:100%;min-height:90px;border-radius:12px;border:1px solid var(--ru
  font:600 calc(var(--u)*var(--fs))/1 system-ui,'Segoe UI',Roboto,'Noto Sans',sans-serif;font-variant-numeric:lining-nums}
 body.az-on .app-shell{background:transparent}
 
+/* Listening and copying */
+.q{-webkit-user-select:none;user-select:none}
+.v{cursor:pointer;border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-color 200ms ease}
+.v.on{background:color-mix(in srgb,var(--accent-green) 30%,transparent)}
+.v.pick{background:color-mix(in srgb,var(--ink-primary) 12%,transparent)}
+.ract{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;background:var(--bg-card);border-bottom:1px solid var(--rule-tile)}
+.ract p{flex:1 1 100%;font-size:12px;line-height:18px;color:var(--muted-stat);text-align:center}
+.rbtn{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--rule-adhkar);border-radius:13px;background:var(--bg-surface);color:var(--ink-btn);font-size:14px;font-weight:600;cursor:pointer;padding:8px 10px;transition:transform 120ms ease}
+.rbtn:active{transform:scale(.97)}
+.rbtn svg,.btn svg{width:18px;height:18px;flex:none}
+.btn.plain{border-color:transparent;background:transparent;color:var(--muted-link);min-height:42px}
+.sel{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--rule-adhkar);background:var(--bg-surface);padding:0 14px;font-size:15px}
+.player{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));width:min(calc(100% - 24px),440px);z-index:19;background:var(--bg-surface);border:1px solid var(--rule-header);border-radius:18px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:10px}
+.pl-top{display:flex;align-items:flex-start;gap:10px}
+.pl-info{flex:1;min-width:0}
+.pl-info b{display:block;font-size:15px;line-height:20px;font-weight:700;color:var(--ink-primary)}
+.pl-info span{display:block;font-size:12px;line-height:17px;color:var(--muted-stat)}
+.pl-info span.bad{color:var(--bad)}
+.pl-x{width:36px;height:36px;flex:none;border:0;border-radius:10px;background:transparent;color:var(--muted-link);display:grid;place-items:center;cursor:pointer}
+.pl-x svg{width:18px;height:18px}
+.pl-row{display:flex;align-items:center;gap:10px}
+.pl-rec{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pl-rec span{font-size:11px;line-height:14px;color:var(--muted-stat)}
+.pl-rec select{width:100%;min-height:38px;border-radius:10px;border:1px solid var(--rule-adhkar);background:var(--bg-card);padding:0 8px;font-size:14px;text-overflow:ellipsis}
+.pl-ctl{display:flex;align-items:center;gap:6px;flex:none}
+.pl-ctl button{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink-primary);display:grid;place-items:center;cursor:pointer}
+.pl-ctl button svg{width:22px;height:22px}
+.pl-ctl button:disabled{opacity:.3;cursor:default}
+.pl-ctl .pl-main{width:50px;height:50px;background:var(--ink-primary);color:var(--bg-page)}
+.pl-ctl .flip svg{transform:scaleX(-1)}
+[dir=rtl] .pl-ctl button svg{transform:scaleX(-1)}[dir=rtl] .pl-ctl .flip svg{transform:none}[dir=rtl] .pl-ctl .pl-main svg{transform:none}
+body.pl-on .app-shell{padding-bottom:calc(270px + env(safe-area-inset-bottom))}
+.toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-12px);z-index:40;background:var(--ink-primary);color:var(--bg-page);font-size:14px;font-weight:600;line-height:20px;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity 200ms ease,transform 200ms ease;max-width:calc(100% - 32px);text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.sheet-bg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:min(100%,600px);background:var(--bg-page);border-radius:22px 22px 0 0;padding:18px 20px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;animation:sheetUp 220ms cubic-bezier(.22,1,.36,1)}
+.sheet-t b{font-size:16px;line-height:22px;font-weight:700}
+.sheet-q{font:400 19px/1.9 var(--naskh);color:var(--ink-primary);max-height:7.6em;overflow:auto;background:var(--bg-card);border-radius:14px;padding:10px 14px}
+@keyframes sheetUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+
 @media (max-width:360px){
  .header-subtitle{font-size:10px}
  .hero-card{padding:16px;gap:14px}
