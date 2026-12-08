@@ -57,6 +57,7 @@ a{color:inherit}
 
 /* Header */
 .app-header{min-height:100px;background-color:var(--bg-header);border-bottom:1px solid var(--rule-header);padding:16px 20px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.app-mark img{width:38px;height:38px;border-radius:9px;display:block}
 .app-mark{width:38px;height:38px;border-radius:9px;background-color:var(--mark-bg);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--ink-primary);margin-top:3px;border:0;text-decoration:none;cursor:pointer}
 .header-center{flex:1;text-align:center;min-width:0}
 .header-title{font-size:20px;line-height:26px;font-weight:600;color:var(--ink-primary);text-wrap:balance}
@@ -283,7 +284,7 @@ body.az-on .app-shell{background:transparent}
 <body>
 <div class="app-shell">
   <header class="app-header">
-    <a class="app-mark" id="mark" href="#" aria-label="الختمة"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.5 3.5a8.5 8.5 0 1 0 6 14.5 7 7 0 1 1-6-14.5z"/><path d="M18.5 5l.9 1.8 1.8.9-1.8.9-.9 1.8-.9-1.8-1.8-.9 1.8-.9z"/></svg></a>
+    <a class="app-mark" id="mark" href="#" aria-label="الختمة"><img src="icon.svg" alt="" width="38" height="38"></a>
     <button class="app-mark" id="back" hidden aria-label="رجوع"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <div class="header-center" id="title"><h1 class="header-title">ختمة 30 يوم</h1><p class="header-subtitle">جزء كل يوم · خمسة أوراد بعد الصلوات</p></div>
     <button class="icon-btn" id="themeToggle" type="button" aria-label="تبديل المظهر" title="تبديل المظهر">
