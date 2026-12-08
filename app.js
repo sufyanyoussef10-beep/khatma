@@ -23,7 +23,7 @@ const CHECK = '<svg class="chip-check" viewBox="0 0 24 24" fill="none" stroke="c
 const BOOK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4a2 2 0 0 1-2-2V6z"/><path d="M22 6a2 2 0 0 0-2-2h-5a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h6a2 2 0 0 0 2-2V6z"/></svg>';
 const app = document.getElementById('app'), back = document.getElementById('back'), titleEl = document.getElementById('title');
 const mark = document.getElementById('mark'), glow = document.getElementById('bottomGlow'), themeBtn = document.getElementById('themeToggle');
-let DAYS = null, PLAN = null; const cache = {}, azCache = {}, loadedFonts = new Set(), scrollMem = {};
+let DAYS = null, PLAN = null; const cache = {}, azCache = {}, scrollMem = {};
 let pendingScroll = null, curHash = location.hash, prevHash = '', watcher = null;
 
 function applyPrefs() {
@@ -296,32 +296,26 @@ async function showAzkar(key) {
 }
 
 /* ---------- day ---------- */
-/* each juz's mushaf fonts come in one file: fonts/dayNN.json = {page: base64 woff2} */
-async function loadFonts(j, list, total, onProgress) {
-  if (list.every(p => loadedFonts.has(p))) { onProgress(1, 1); return; }
-  const res = await fetch(`fonts/day${String(j).padStart(2,'0')}.json`);
-  if (!res.ok) throw new Error('fonts ' + res.status);
-  let buf;
-  if (res.body && res.body.getReader) {
-    const reader = res.body.getReader(), parts = []; let got = 0;
-    for (;;) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      parts.push(value); got += value.length; onProgress(Math.min(got, total), total);
-    }
-    buf = new Uint8Array(got); let o = 0;
-    for (const p of parts) { buf.set(p, o); o += p.length; }
-  } else buf = new Uint8Array(await res.arrayBuffer());
-  const ff = JSON.parse(new TextDecoder().decode(buf));
-  await Promise.all(Object.entries(ff).map(async ([p, b64]) => {
-    p = +p; if (loadedFonts.has(p)) return;
-    const bin = atob(b64), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const f = new FontFace('p' + p, bytes.buffer, {display: 'block'});
-    await f.load(); document.fonts.add(f); loadedFonts.add(p);
-  }));
-  onProgress(total, total);
+/* each mushaf page has its own font: fonts/p/N.woff2, fetched only when a day needs that page */
+const fontLoads = {};
+const fontFor = p => fontLoads[p] || (fontLoads[p] = (async () => {
+  const f = new FontFace('p' + p, `url(fonts/p/${p}.woff2)`, {display: 'block'});
+  document.fonts.add(f); await f.load();
+})().catch(e => { delete fontLoads[p]; throw e; }));
+/* wait for the pages shown first; the rest of the day loads in the background */
+async function loadFonts(now, later, onProgress) {
+  let n = 0; onProgress(0, now.length || 1);
+  const first = Promise.all(now.map(p => fontFor(p).then(() => onProgress(++n, now.length))));
+  later.forEach(p => fontFor(p).catch(() => {}));
+  await first;
 }
+const blockPages = (blocks, bas) => {
+  const out = new Set();
+  for (const b of blocks) { out.add(b.p); for (const it of b.x) {
+    if (it[0] === 'b') bas.forEach(x => out.add(x[0]));
+    else if (it[0] !== 'h') it[1].forEach(x => out.add(x[0])); } }
+  return [...out];
+};
 const g = x => `<span class="${x[2] ? 'e' : 'w'}" style="font-family:p${x[0]}">${esc(x[1])}</span>`;
 function verse(gl) {
   const sp = gl.map(g);
@@ -350,13 +344,16 @@ async function showDay(d) {
     await getDays();
     if (d > N()) { location.hash = ''; return; }
     pd = PLAN[d - 1];
-    const lp = document.getElementById('lp'), lt = document.getElementById('lt'), cnt = pd.juz.length;
-    for (let i = 0; i < cnt; i++) { const j = pd.juz[i];
+    const lp = document.getElementById('lp'), lt = document.getElementById('lt');
+    await Promise.all(pd.juz.map(async j => {
       const day = cache[j] || (cache[j] = await (await fetch(`data/day${String(j).padStart(2,'0')}.json`)).json());
-      await loadFonts(j, day.fonts, day.fb || 1, (n, t) => { const f = Math.round((i + n / t) / cnt * 100); if (lp) lp.style.width = f + '%'; if (lt) lt.textContent = AR(f) + '%'; });
       flat[j] = day.s.flatMap(s => s.b); bas = day.bas;
       if (flat[j].length !== J(j).np) throw new Error('pages');
-    }
+    }));
+    const wardPages = pd.r.map(r => blockPages(r.flatMap(sg => flat[sg.j].slice(sg.a, sg.b)), bas));
+    const firstWard = pendingScroll !== null && wardPages[pendingScroll] ? pendingScroll : 0;
+    const now = wardPages[firstWard], later = [...new Set(wardPages.flat())].filter(p => !now.includes(p));
+    await loadFonts(now, later, (n, t) => { const f = Math.round(n / t * 100); if (lp) lp.style.width = f + '%'; if (lt) lt.textContent = AR(f) + '%'; });
   } catch (e) { failed(); return; }
   if (location.hash !== '#day-' + d) return;
   const n = N(), L = pd.r.map(label), np = L.reduce((t, x) => t + x.n, 0), ends = endsJuz(d), lastJuz = pd.juz[pd.juz.length - 1];
