@@ -208,7 +208,8 @@ async function showHome(keep) {
 }
 
 /* ---------- settings ---------- */
-async function showSettings() {
+async function showSettings(keep) {
+  const y = keep ? window.scrollY : 0;
   frame('settings', false);
   setTitle('الإعدادات', 'المدة · التاريخ · المظهر · النسخة الاحتياطية');
   try { await getDays(); } catch (e) { failed(); return; }
@@ -232,7 +233,7 @@ async function showSettings() {
   <p class="note">لفتح الموقع كتطبيق: من قائمة المتصفح اختَر/اختاري «إضافة إلى الشاشة الرئيسية».<br>
   نص القرآن وخطّه من <a href="https://quran.com" target="_blank" rel="noopener">quran.com</a> (مصحف المدينة) · الأذكار بمصادرها من الدرر السنية.</p>`;
   const $ = s => app.querySelector(s);
-  const pick = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset); save(); applyPrefs(); showSettings(); });
+  const pick = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset); save(); applyPrefs(); showSettings(true); });
   pick('#plan', d => { state.plan = +d.plan; PLAN = null; for (const k in scrollMem) delete scrollMem[k]; });
   pick('#th', d => { state.theme = d.th; });
   pick('#qs', d => { state.qs = +d.qs; });
@@ -250,14 +251,14 @@ async function showSettings() {
       if (!s || (typeof s.b !== 'object' && typeof s.done !== 'object')) throw 0;
       state = {b: (s.b && typeof s.b === 'object') ? s.b : {}, start: s.start || '', theme: s.theme || '', qs: s.qs || 1, plan: PLANS[s.plan] ? +s.plan : 30};
       if (s.done) state.done = s.done;
-      migrate(); save(); PLAN = null; applyPrefs(); await showSettings();
+      migrate(); save(); PLAN = null; applyPrefs(); await showSettings(true);
       app.querySelector('#msg').textContent = 'تم استرجاع التقدّم ✓'; }
     catch (e) { msg.style.color = 'var(--bad)'; msg.textContent = 'الكود غير صحيح. انسخه/انسخيه كاملًا ثم حاول/ي مرة أخرى.'; }
   });
   $('#reset').addEventListener('click', () => { $('#confirm').hidden = false; });
   $('#no').addEventListener('click', () => { $('#confirm').hidden = true; });
   $('#yes').addEventListener('click', () => { state.b = {}; save(); location.hash = ''; });
-  window.scrollTo(0, 0);
+  window.scrollTo(0, y);
 }
 
 /* ---------- azkar: the approved page images with their source links and tap counters ---------- */
@@ -441,7 +442,7 @@ window.addEventListener('hashchange', () => {
 themeBtn.addEventListener('click', () => {
   const dark = state.theme ? state.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   state.theme = dark ? 'light' : 'dark'; save(); applyPrefs();
-  if (location.hash === '#settings') showSettings();
+  if (location.hash === '#settings') showSettings(true);
 });
 back.addEventListener('click', () => {
   if (/^#azkar-/.test(location.hash)) location.hash = /^#day-/.test(prevHash) ? prevHash : '#azkar';
