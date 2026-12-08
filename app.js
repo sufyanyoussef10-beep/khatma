@@ -5,6 +5,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const KEY = 'khatma30-v1';
 /* progress is kept per mushaf page (state.b[juz] = "0110…"), so it survives a change of plan length */
 let state = {b:{}, start:'', theme:'', qs:1, plan:30};
+const QS_NAMES = ['صغير', 'عادي', 'كبير', 'أكبر'];
 try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 const PLANS = {15:'جزءان كل يوم', 30:'جزء كل يوم', 60:'نصف جزء كل يوم', 90:'ثلث جزء كل يوم', 120:'ربع جزء كل يوم'};
@@ -220,7 +221,8 @@ async function showSettings(keep) {
   <div class="card panel"><h3>تاريخ بداية الختمة</h3><p>ليعرف الموقع أيّ ورد عليك اليوم.</p>
     <input type="date" id="start" aria-label="تاريخ بداية الختمة" value="${esc(state.start)}"></div>
   <div class="card panel"><h3>المظهر</h3><p>الداكن أريح للعين في ورد العشاء.</p><div class="seg" id="th">${seg([['','تلقائي'],['light','فاتح'],['dark','داكن']], state.theme || '', 'th')}</div></div>
-  <div class="card panel"><h3>حجم خط المصحف</h3><p>يتغيّر في صفحات القراءة فقط.</p><div class="seg" id="qs">${seg([[.88,'صغير'],[1,'عادي'],[1.14,'كبير'],[1.28,'أكبر']], +(state.qs || 1), 'qs')}</div></div>
+  <div class="card panel"><h3>حجم خط المصحف</h3><p>يتغيّر في صفحات القراءة فقط.</p><div class="seg" id="qs">${seg([.88, 1, 1.14, 1.28].map((v, i) => [v, QS_NAMES[i]]), +(state.qs || 1), 'qs')}</div>
+    <div class="qsample"><span>معاينة</span><div class="q">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ۝ ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ</div></div></div>
   <div class="card panel"><h3>نقل التقدّم إلى جهاز آخر</h3><p>التقدّم محفوظ على هذا الجهاز فقط. انسخ/ي الكود والصقه/الصقيه في الجهاز الآخر.</p>
     <div class="row"><button class="btn" id="copy">نسخ الكود</button><button class="btn" id="restoreBtn">استرجاع من كود</button></div>
     <div id="box" hidden><textarea id="code" aria-label="كود التقدّم"></textarea>
@@ -386,6 +388,7 @@ async function showDay(d) {
     <div class="jump"><div class="in">${PRAY.map((p, k) => `<button data-to="${k}" data-j="${k}">${p}</button>`).join('')}</div></div>
     <div class="card dayhd"><span class="num">${AR(d)}</span><div><b>${dayTitle(d)}</b><span>${esc(dayRange(d))}</span><span>${pagesWord(np)} · خمسة أوراد</span></div>
       <div class="size"><button id="qm" aria-label="تصغير خط المصحف">أ−</button><button id="qp" aria-label="تكبير خط المصحف">أ+</button></div></div>
+    <div class="card qprev" id="qprev" hidden aria-live="polite"><div class="qprev-hd"><span id="qlvl"></span><button id="qok" type="button">تم</button></div><div id="qtx"></div></div>
     <div class="card tt">${rows}</div>
     <div class="done-banner" id="banner">✓ أتممتم ورد اليوم كاملًا — الحمد لله</div>
     <ul class="rules">
@@ -413,10 +416,23 @@ async function showDay(d) {
     try { if (c.checked && navigator.vibrate) navigator.vibrate(dayCount(d) === 5 ? [70, 60, 140] : 18); } catch (e) {}
   }));
   app.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => { document.getElementById('r' + b.dataset.to).scrollIntoView({behavior: smooth()}); }));
-  const step = [.88, 1, 1.14, 1.28];
-  const size = dir => { let i = step.indexOf(+(state.qs || 1)); if (i < 0) i = 1; state.qs = step[Math.max(0, Math.min(step.length - 1, i + dir))]; save(); applyPrefs(); };
-  app.querySelector('#qm').addEventListener('click', () => size(-1));
-  app.querySelector('#qp').addEventListener('click', () => size(1));
+  const step = [.88, 1, 1.14, 1.28], qm = app.querySelector('#qm'), qp = app.querySelector('#qp'), qprev = app.querySelector('#qprev');
+  const lvl = () => { const i = step.indexOf(+(state.qs || 1)); return i < 0 ? 1 : i; };
+  const showLvl = () => { const i = lvl(); app.querySelector('#qlvl').textContent = `حجم الخط: ${QS_NAMES[i]} (${AR(i + 1)} من ${AR(step.length)})`; qm.disabled = i === 0; qp.disabled = i === step.length - 1; };
+  const sample = () => {
+    const src = app.querySelector('.reading .bas') || app.querySelector('.reading .q'); if (!src) return '';
+    const c = src.cloneNode(true); if (c.classList.contains('q')) [...c.children].slice(8).forEach(x => x.remove());
+    return c.outerHTML;
+  };
+  const size = dir => {
+    state.qs = step[Math.max(0, Math.min(step.length - 1, lvl() + dir))]; save(); applyPrefs();
+    if (qprev.hidden) { app.querySelector('#qtx').innerHTML = sample(); qprev.hidden = false; }
+    showLvl();
+  };
+  showLvl();
+  qm.addEventListener('click', () => size(-1));
+  qp.addEventListener('click', () => size(1));
+  app.querySelector('#qok').addEventListener('click', () => { qprev.hidden = true; });
   if ('IntersectionObserver' in window) {
     watcher = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) app.querySelectorAll('[data-j]').forEach(b => b.classList.toggle('cur', 'r' + b.dataset.j === e.target.id)); }), {rootMargin: '-30% 0px -65% 0px'});
     app.querySelectorAll('.reading').forEach(r => watcher.observe(r));
