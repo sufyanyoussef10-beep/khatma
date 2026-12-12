@@ -449,7 +449,15 @@ const SURAH_G = {2: 7, 109: 6207, 112: 6221, 113: 6225, 114: 6230};   // ayahs b
 /* A second voice for the azkar: clips in azkar/audio/v2/<page>-<number>.mp3, made by a voice-cloning model and checked
    word by word. AZ_V2 lists the azkar that have such a clip; the listener picks the voice in the player. */
 const AZ_V2 = {sabah: [1,2,3,4,7,8,10,11], masaa: [1,2,3,4,7,8,9,11], nawm: [4,5,7,13]};
-const AZ_VOICES = [['reader', 'القارئ (حصن المسلم)'], ['v2', 'الصوت الثاني (مولَّد آليًا)']];
+/* A third voice: every zikr of the three pages (the Quran passages stay with the reciters) read by an ElevenLabs
+   voice from the pages' own vowelled text; one clip per wording in azkar/audio/el/. AZ_EL names the clip of each zikr
+   in page order, null where the zikr is Quran. It also fills a zikr that neither other voice has. */
+const AZ_EL = {
+  sabah: ['bika-sabah', 'adada-khalqih', 'fitra-sabah', 'mulk-sabah', 'afiya', 'sayyid-istighfar', 'fatir', 'bismillah-la-yadurr', null, 'subhan-bihamdih', 'tahlil'],
+  masaa: ['bika-masaa', 'kalimat-tammat', 'fitra-masaa', 'mulk-masaa', 'afiya', 'sayyid-istighfar', 'fatir', 'tahlil', 'bismillah-la-yadurr', null, 'subhan-bihamdih'],
+  nawm: ['amut-wa-ahya', 'rabbi-qini', 'atamana', 'khalaqta-nafsi', 'bismika-rabbi', 'bismillah-wadatu', 'fatir', 'rabb-samawat', null, null, null, null, 'tasbih-nawm', 'aslamtu']
+};
+const AZ_VOICES = [['reader', 'القارئ (حصن المسلم)'], ['v2', 'الصوت الثاني (مولَّد آليًا)'], ['el', 'صوت ElevenLabs (مولَّد آليًا)']];
 const VKEY = 'khatma-azvoice';
 let azVoice = 'reader'; try { const v = localStorage.getItem(VKEY); if (AZ_VOICES.some(x => x[0] === v)) azVoice = v; } catch (e) {}
 const hasV2 = key => (AZ_V2[key] || []).length > 0;
@@ -463,6 +471,8 @@ function setAzVoice(id) {
 function azTracks(key) {
   const out = [], items = AZ_AUDIO[key]; let n = 0; out.key = key;
   for (const [pg, top, t, src] of items) {
+    const el = AZ_EL[key][n];
+    if (el && (azVoice === 'el' || (!src && !AZ_V2[key].includes(n + 1)))) { n++; out.push({n, pg, top, zt: t, u: [`azkar/audio/el/${el}.mp3`]}); continue; }
     /* the second voice, when chosen; it also fills a zikr the reader has no clip for */
     if ((azVoice === 'v2' || !src) && !Array.isArray(src) && AZ_V2[key].includes(n + 1)) { n++; out.push({n, pg, top, zt: t, u: [`azkar/audio/v2/${key}-${n}.mp3`]}); continue; }
     n++;
