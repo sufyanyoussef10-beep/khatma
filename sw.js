@@ -1,5 +1,5 @@
 /* Offline support: the page and its code are fetched fresh when online; fonts, Quran data and azkar pages are kept after the first visit. */
-const C = 'khatma-v17';
+const C = 'khatma-v18';
 const SHELL = ['./', 'index.html', 'app.js', 'data/days.json', 'fonts/naskh-regular-2.0.ttf', 'fonts/naskh-bold-2.0.ttf', 'icon-192.png', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -457,9 +457,10 @@ const AZ_EL = {
   masaa: ['bika-masaa', 'kalimat-tammat', 'fitra-masaa', 'mulk-masaa', 'afiya', 'sayyid-istighfar', 'fatir', 'tahlil', 'bismillah-la-yadurr', null, 'subhan-bihamdih'],
   nawm: ['amut-wa-ahya', 'rabbi-qini', 'atamana', 'khalaqta-nafsi', 'bismika-rabbi', 'bismillah-wadatu', 'fatir', 'rabb-samawat', null, null, null, null, 'tasbih-nawm', 'aslamtu']
 };
-const AZ_VOICES = [['reader', 'القارئ (حصن المسلم)'], ['v2', 'الصوت الثاني (مولَّد آليًا)'], ['el', 'صوت ElevenLabs (مولَّد آليًا)']];
+const AZ_VOICES = [['el', 'صوت ElevenLabs (مولَّد آليًا)'], ['reader', 'القارئ (حصن المسلم)'], ['v2', 'الصوت الثاني (مولَّد آليًا)']];
 const VKEY = 'khatma-azvoice';
-let azVoice = 'reader'; try { const v = localStorage.getItem(VKEY); if (AZ_VOICES.some(x => x[0] === v)) azVoice = v; } catch (e) {}
+let azVoice = 'el';   // the default; a listener who picked another voice keeps it
+try { const v = localStorage.getItem(VKEY); if (AZ_VOICES.some(x => x[0] === v)) azVoice = v; } catch (e) {}
 const hasV2 = key => (AZ_V2[key] || []).length > 0;
 function setAzVoice(id) {
   if (!AZ_VOICES.some(x => x[0] === id)) return;
